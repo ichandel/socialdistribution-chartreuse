@@ -1,0 +1,40 @@
+from django.db import models
+from django.utils import timezone
+
+from authors.models import Author
+
+
+class Entry(models.Model):
+    CONTENT_TYPE_CHOICES = [
+        ("text/plain", "Plain Text"),
+        ("text/markdown", "Markdown"),
+    ]
+    VISIBILITY_CHOICES = [
+        ("PUBLIC", "Public"),
+        ("UNLISTED", "Unlisted"),
+        ("FRIENDS", "Friends Only"),
+    ]
+
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="entries")
+    title = models.CharField(max_length=200)
+    content = models.TextField()
+    content_type = models.CharField(
+        max_length=30,
+        choices=CONTENT_TYPE_CHOICES,
+        default="text/plain",
+    )
+    visibility = models.CharField(
+        max_length=20,
+        choices=VISIBILITY_CHOICES,
+        default="PUBLIC",
+    )
+    published_at = models.DateTimeField(default=timezone.now)
+    is_deleted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-published_at", "-created_at"]
+
+    def __str__(self):
+        return self.title

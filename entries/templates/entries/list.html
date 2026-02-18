@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Entries</title>
+</head>
+<body>
+    <main>
+        <h1>My Entries</h1>
+        <p><a href="{% url 'entry-create' %}">Create a new entry</a></p>
+
+        {% if not author %}
+            <p>No author profile exists for this user yet.</p>
+        {% elif entries %}
+            <ul>
+                {% for entry in entries %}
+                    <li>
+                        <strong>{{ entry.title }}</strong>
+                        ({{ entry.visibility }}, {{ entry.content_type }})
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No entries yet.</p>
+        {% endif %}
+    </main>
+</body>
+</html>
