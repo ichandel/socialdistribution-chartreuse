@@ -1,0 +1,80 @@
+# CMPUT 404 Part 1 Scope Tracker (Django, Team of 5)
+
+Use this file as the source of truth for Part 1.  
+Rule: if a story is marked done, it must have UI/API (when relevant), tests, and docs.
+
+## Team
+
+- Ishaan Chandel
+- Mohammed Al Robiay
+- Ayub Ali
+- Subhan Noor
+- Divij Chawla
+
+## Part 1 Guardrails
+
+- Target: complete at least 1/2 of user stories, excluding stories explicitly marked for later parts.
+- Keep commits small (under 2 hours of work).
+- Keep branch lifetime short; merge quickly into `dev`.
+- Keep API compatible with the project spec shapes and endpoint behavior.
+- For each story: working UI/API path, tests, docs, Firefox check.
+
+## Not In Part 1 Scope
+
+- Stories explicitly marked `⧟ Part 3-5 only` (for example: "As an author, I want to follow remote authors, so that I can see their entries.").
+- Federation-heavy node-to-node integration work can be deferred until later parts.
+
+## Selected Part 1 User Stories (Actual Story Text From Spec)
+
+Legend: `[ ]` not started, `[-]` in progress, `[x]` done
+
+| ID | User Story (exact from spec) | Status | Done By | Branch |
+|---|---|---|---|---|
+| US-01 | As an author, I want a consistent identity per node, so that URLs to me/my entries are predictable and don't stop working. | [ ] |  |  |
+| US-02 | As an author, I want to be able to use my web-browser to manage/author my entries, so I don't have to use a clunky API. | [ ] |  |  |
+| US-03 | As an author, I want a "stream" which shows all the entries I should know about, so I don't have to switch between different pages. | [ ] |  |  |
+| US-04 | As an author, I want my stream page to show me all the public entries my node knows about, so I can find new people to follow. | [ ] |  |  |
+| US-05 | As an author, I want to be able to make my entries "public", so that everyone can see them. | [ ] |  |  |
+| US-06 | As an author, I want to be able to make my entries "unlisted," so that my followers see them, and anyone with the link can also see them. | [ ] |  |  |
+| US-07 | As an author, I want to be able to make my entries "friends-only," so that I don't have to worry about people I don't know seeing them. | [ ] |  |  |
+| US-08 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [ ] |  |  |
+| US-09 | As an author, I want to follow local authors, so that I can see their entries. | [ ] |  |  |
+| US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [ ] |  |  |
+| US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [ ] |  |  |
+| US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore. | [ ] |  |  |
+| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [ ] |  |  |
+| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [ ] |  |  |
+| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
+
+## Definition of Done (Per Story)
+
+- Behavior works in Firefox.
+- API behavior is test-covered for all relevant methods.
+- At least one example request and response is documented for each endpoint touched.
+- No new lint/style issues introduced.
+- Story demo can be shown to TA from UI and API without workaround.
+
+## Required Living Docs for Part 1
+
+- `README.md`
+  - local setup
+  - run commands
+  - test commands
+  - team collaboration notes
+- `docs/api.md`
+  - endpoint purpose (why/when/how)
+  - request/response fields, types, example values
+  - pagination notes where relevant
+- `docs/testing.md`
+  - test strategy
+  - what stories/endpoints are covered
+  - how to run tests
+
+## Weekly Checkpoint (Copy/Paste in Team Chat)
+
+- Stories done this week: `US-.., US-..`
+- Stories in progress: `US-..`
+- Blockers: `...`
+- Stories missing tests: `US-..`
+- Stories missing docs: `US-..`
+- Candidate Part 1 submission commit hash: `...`

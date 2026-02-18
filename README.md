@@ -1,6 +1,13 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/bRZK9dqv)
-CMPUT404-project-socialdistribution
-===================================
+# CMPUT404 Project - SocialDistribution
+
+Distributed social networking project for CMPUT 404.  
+Project spec: https://uofa-cmput404.github.io/general/project.html
+
+## Stack
+
+- Python
+- Django
+- SQLite for local development
 
 CMPUT404-project-socialdistribution
 
