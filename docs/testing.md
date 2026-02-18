@@ -16,5 +16,11 @@ From repository root:
 
 ## Current test coverage
 
-- Baseline project bootstrap only.
-- Expand this section as new endpoints and stories are added.
+- Health check endpoint response.
+- Author identity model behavior (`fqid` and `page` stability).
+- Single-author API response shape.
+- Author profile page render.
+- Browser entry management:
+  - login required for `/entries/` and `/entries/new/`
+  - logged-in author can create an entry from browser form
+  - `/entries/` lists only the logged-in author's entries

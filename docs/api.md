@@ -60,6 +60,18 @@ Example response:
 - **Purpose**: Stable browser-facing profile page URL for an author.
 - **Authentication**: None (current baseline behavior)
 
+### Browser Entry Management
+
+- **URL**: `/entries/`
+- **Method**: `GET`
+- **Purpose**: Browser page for a logged-in author to manage and view their own entries.
+- **Authentication**: Session login required
+
+- **URL**: `/entries/new/`
+- **Method**: `GET`, `POST`
+- **Purpose**: Browser form to author a new entry without using the API directly.
+- **Authentication**: Session login required
+
 ## Notes
 
 - As user stories are implemented, add endpoint purpose, request fields, response fields, types, and examples.

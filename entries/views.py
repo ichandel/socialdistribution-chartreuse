@@ -1,0 +1,48 @@
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
+
+from authors.models import Author
+
+from .forms import EntryForm
+from .models import Entry
+
+
+def _current_author(user):
+    return Author.objects.filter(user=user).first()
+
+
+@login_required
+def entry_list(request):
+    author = _current_author(request.user)
+    entries = Entry.objects.none()
+    if author:
+        entries = Entry.objects.filter(author=author, is_deleted=False)
+    return render(request, "entries/list.html", {"entries": entries, "author": author})
+
+
+@login_required
+def entry_create(request):
+    author = _current_author(request.user)
+    if not author:
+        return render(
+            request,
+            "entries/create.html",
+            {"form": None, "missing_author": True},
+            status=400,
+        )
+
+    if request.method == "POST":
+        form = EntryForm(request.POST)
+        if form.is_valid():
+            entry = form.save(commit=False)
+            entry.author = author
+            entry.save()
+            return redirect("entry-list")
+    else:
+        form = EntryForm()
+
+    return render(
+        request,
+        "entries/create.html",
+        {"form": form, "missing_author": False},
+    )

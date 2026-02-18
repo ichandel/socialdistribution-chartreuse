@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Entry</title>
+</head>
+<body>
+    <main>
+        <h1>Create Entry</h1>
+        <p><a href="{% url 'entry-list' %}">Back to my entries</a></p>
+
+        {% if missing_author %}
+            <p>You need an author profile before creating entries.</p>
+        {% else %}
+            <form method="post">
+                {% csrf_token %}
+                {{ form.as_p }}
+                <button type="submit">Publish</button>
+            </form>
+        {% endif %}
+    </main>
+</body>
+</html>

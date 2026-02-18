@@ -31,7 +31,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | ID | User Story (exact from spec) | Status | Done By | Branch |
 |---|---|---|---|---|
 | US-01 | As an author, I want a consistent identity per node, so that URLs to me/my entries are predictable and don't stop working. | [x] | Mohammed Al Robiay | feature/authors-us01 |
-| US-02 | As an author, I want to be able to use my web-browser to manage/author my entries, so I don't have to use a clunky API. | [ ] |  |  |
+| US-02 | As an author, I want to be able to use my web-browser to manage/author my entries, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | feature/authors-us01 |
 | US-03 | As an author, I want a "stream" which shows all the entries I should know about, so I don't have to switch between different pages. | [ ] |  |  |
 | US-04 | As an author, I want my stream page to show me all the public entries my node knows about, so I can find new people to follow. | [ ] |  |  |
 | US-05 | As an author, I want to be able to make my entries "public", so that everyone can see them. | [ ] |  |  |
