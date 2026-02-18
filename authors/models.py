@@ -29,3 +29,18 @@ class Author(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    def get_api_url(self):
+        return f"{self.host.rstrip('/')}/api/authors/{self.id}"
+
+    def get_profile_url(self):
+        return f"{self.host.rstrip('/')}/authors/{self.id}"
+
+    def save(self, *args, **kwargs):
+        if not self.host:
+            self.host = "http://127.0.0.1:8000/"
+        if not self.fqid:
+            self.fqid = self.get_api_url()
+        if not self.page:
+            self.page = self.get_profile_url()
+        super().save(*args, **kwargs)
