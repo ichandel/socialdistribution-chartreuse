@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ author.display_name }} - Profile</title>
+</head>
+<body>
+    <main>
+        <h1>{{ author.display_name }}</h1>
+        <p><strong>Host:</strong> {{ author.host }}</p>
+        <p><strong>API ID:</strong> <a href="{{ author.fqid }}">{{ author.fqid }}</a></p>
+        <p><strong>Profile URL:</strong> <a href="{{ author.page }}">{{ author.page }}</a></p>
+        {% if author.github %}
+            <p><strong>GitHub:</strong> <a href="{{ author.github }}">{{ author.github }}</a></p>
+        {% endif %}
+        {% if author.profile_image %}
+            <img src="{{ author.profile_image }}" alt="{{ author.display_name }} profile image">
+        {% endif %}
+    </main>
+</body>
+</html>
