@@ -1,17 +1,17 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create Entry</title>
-</head>
-<body>
-    <main>
-        <h1>Create Entry</h1>
-        <p><a href="{% url 'entry-list' %}">Back to my entries</a></p>
+{% extends "base.html" %}
+
+{% block title %}Create Entry | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">Create Entry</h2>
+        <p class="muted">
+            Choose text, markdown, or image content and publish.
+            <a href="{% url 'entry-list' %}">Back to my entries</a>
+        </p>
 
         {% if missing_author %}
-            <p>You need an author profile before creating entries.</p>
+            <p class="error-box">You need an author profile before creating entries.</p>
         {% else %}
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
@@ -19,6 +19,5 @@
                 <button type="submit">Publish</button>
             </form>
         {% endif %}
-    </main>
-</body>
-</html>
+    </section>
+{% endblock %}

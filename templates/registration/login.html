@@ -1,18 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login</title>
-</head>
-<body>
-    <main>
-        <h1>Login</h1>
+{% extends "base.html" %}
+
+{% block title %}Login | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card" style="max-width: 480px; margin: 1rem auto 0;">
+        <h2 class="page-title">Sign in</h2>
+        <p class="muted">Use your node account to manage entries and view your stream.</p>
         <form method="post">
             {% csrf_token %}
             {{ form.as_p }}
             <button type="submit">Sign in</button>
         </form>
-    </main>
-</body>
-</html>
+    </section>
+{% endblock %}

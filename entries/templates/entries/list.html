@@ -1,34 +1,34 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Entries</title>
-</head>
-<body>
-    <main>
-        <h1>My Entries</h1>
-        <p><a href="{% url 'entry-create' %}">Create a new entry</a></p>
+{% extends "base.html" %}
+
+{% block title %}My Entries | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">My Entries</h2>
+        <p class="muted">
+            Create and manage your authored entries.
+            <a href="{% url 'entry-create' %}">Create a new entry</a>
+        </p>
 
         {% if not author %}
-            <p>No author profile exists for this user yet.</p>
+            <p class="error-box">No author profile exists for this user yet.</p>
         {% elif entries %}
-            <ul>
+            <ul class="clean">
                 {% for entry in entries %}
-                    <li>
+                    <li class="entry-item">
                         <strong>{{ entry.title }}</strong>
-                        ({{ entry.visibility }}, {{ entry.content_type }})
+                        <p class="entry-meta">{{ entry.visibility }} | {{ entry.content_type }}</p>
+                        {% if entry.content %}
+                            <p>{{ entry.content }}</p>
+                        {% endif %}
                         {% if entry.image %}
-                            <div>
-                                <img src="{{ entry.image.url }}" alt="{{ entry.title }}" style="max-width: 300px;">
-                            </div>
+                            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
                         {% endif %}
                     </li>
                 {% endfor %}
             </ul>
         {% else %}
-            <p>No entries yet.</p>
+            <p class="muted">No entries yet.</p>
         {% endif %}
-    </main>
-</body>
-</html>
+    </section>
+{% endblock %}

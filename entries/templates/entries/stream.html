@@ -1,39 +1,33 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stream</title>
-</head>
-<body>
-    <main>
-        <h1>Stream</h1>
-        <p><a href="{% url 'entry-list' %}">Manage my entries</a></p>
+{% extends "base.html" %}
+
+{% block title %}Stream | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">Stream</h2>
+        <p class="muted">Recent entries your node currently knows about.</p>
 
         {% if entries %}
-            <ul>
+            <ul class="clean">
                 {% for entry in entries %}
-                    <li>
+                    <li class="entry-item">
                         <article>
-                            <h2>{{ entry.title }}</h2>
-                            <p>
-                                <strong>Author:</strong> {{ entry.author.display_name }}
-                                |
-                                <strong>Visibility:</strong> {{ entry.visibility }}
+                            <h3 style="margin: 0 0 0.35rem;">{{ entry.title }}</h3>
+                            <p class="entry-meta">
+                                Author: {{ entry.author.display_name }} | Visibility: {{ entry.visibility }}
                             </p>
                             {% if entry.content %}
                                 <p>{{ entry.content }}</p>
                             {% endif %}
                             {% if entry.image %}
-                                <img src="{{ entry.image.url }}" alt="{{ entry.title }}" style="max-width: 400px;">
+                                <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
                             {% endif %}
                         </article>
                     </li>
                 {% endfor %}
             </ul>
         {% else %}
-            <p>No stream entries yet.</p>
+            <p class="muted">No stream entries yet.</p>
         {% endif %}
-    </main>
-</body>
-</html>
+    </section>
+{% endblock %}
