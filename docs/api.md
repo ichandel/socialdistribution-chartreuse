@@ -72,6 +72,17 @@ Example response:
 - **Purpose**: Browser form to author a new entry without using the API directly.
 - **Authentication**: Session login required
 
+### Browser Stream Page
+
+- **URL**: `/stream/`
+- **Method**: `GET`
+- **Purpose**: Browser stream showing entries a logged-in author currently should know about.
+- **Behavior**:
+  - includes local public entries
+  - includes the logged-in author's own non-deleted entries
+  - sorted newest first
+- **Authentication**: Session login required
+
 ## Notes
 
 - As user stories are implemented, add endpoint purpose, request fields, response fields, types, and examples.
