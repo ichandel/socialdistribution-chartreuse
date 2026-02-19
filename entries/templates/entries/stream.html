@@ -21,7 +21,12 @@
                                 |
                                 <strong>Visibility:</strong> {{ entry.visibility }}
                             </p>
-                            <p>{{ entry.content }}</p>
+                            {% if entry.content %}
+                                <p>{{ entry.content }}</p>
+                            {% endif %}
+                            {% if entry.image %}
+                                <img src="{{ entry.image.url }}" alt="{{ entry.title }}" style="max-width: 400px;">
+                            {% endif %}
                         </article>
                     </li>
                 {% endfor %}

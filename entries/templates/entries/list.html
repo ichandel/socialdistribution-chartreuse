@@ -18,6 +18,11 @@
                     <li>
                         <strong>{{ entry.title }}</strong>
                         ({{ entry.visibility }}, {{ entry.content_type }})
+                        {% if entry.image %}
+                            <div>
+                                <img src="{{ entry.image.url }}" alt="{{ entry.title }}" style="max-width: 300px;">
+                            </div>
+                        {% endif %}
                     </li>
                 {% endfor %}
             </ul>

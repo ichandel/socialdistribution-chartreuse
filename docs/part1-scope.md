@@ -49,7 +49,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
 | US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [ ] |  |  |
 | US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [ ] |  |  |
-| US-20 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [ ] |  |  |
+| US-20 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [x] | Mohammed Al Robiay | dev |
 | US-21 | As an author, I want to edit my entries locally, so that I'm not stuck with a typo on a popular entry. | [ ] |  |  |
 | US-22 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [ ] |  |  |
 | US-23 | As an author, I want my "stream" page to be sorted with the most recent entries first. | [ ] |  |  |
