@@ -23,6 +23,7 @@ From repository root:
 - Browser entry management:
   - login required for `/entries/` and `/entries/new/`
   - logged-in author can create an entry from browser form
+  - logged-in author can create `PUBLIC`, `UNLISTED`, and `FRIENDS` entries
   - `/entries/` lists only the logged-in author's entries
 - Browser stream page:
   - login required for `/stream/`
