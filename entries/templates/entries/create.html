@@ -15,9 +15,53 @@
         {% else %}
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
-                {{ form.as_p }}
+                <p>
+                    {{ form.title.label_tag }}
+                    {{ form.title }}
+                    {{ form.title.errors }}
+                </p>
+                <p id="content-field-wrapper">
+                    {{ form.content.label_tag }}
+                    {{ form.content }}
+                    {{ form.content.errors }}
+                </p>
+                <p>
+                    {{ form.content_type.label_tag }}
+                    {{ form.content_type }}
+                    {{ form.content_type.errors }}
+                </p>
+                <p id="image-field-wrapper">
+                    {{ form.image.label_tag }}
+                    {{ form.image }}
+                    {{ form.image.errors }}
+                </p>
+                <p>
+                    {{ form.visibility.label_tag }}
+                    {{ form.visibility }}
+                    {{ form.visibility.errors }}
+                </p>
                 <button type="submit">Publish</button>
             </form>
+            <script>
+                (function () {
+                    const contentType = document.getElementById("id_content_type");
+                    const imageWrapper = document.getElementById("image-field-wrapper");
+                    const contentWrapper = document.getElementById("content-field-wrapper");
+
+                    function isImageType(value) {
+                        return value === "image/png" || value === "image/jpeg";
+                    }
+
+                    function syncFields() {
+                        const imageSelected = isImageType(contentType.value);
+                        imageWrapper.style.display = imageSelected ? "block" : "none";
+                        contentWrapper.style.display = imageSelected ? "none" : "block";
+                    }
+
+                    syncFields();
+                    contentType.addEventListener("change", syncFields);
+                })();
+            </script>
         {% endif %}
     </section>
 {% endblock %}

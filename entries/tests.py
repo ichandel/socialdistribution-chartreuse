@@ -77,6 +77,35 @@ class EntryBrowserFlowTests(TestCase):
             Entry.objects.filter(author=self.author, title="Image entry").exists()
         )
 
+    def test_plain_text_entry_rejects_image_upload(self):
+        self.client.login(username="entryuser", password="entrypass123")
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "test.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        response = self.client.post(
+            reverse("entry-create"),
+            {
+                "title": "Bad combo",
+                "content": "This is plain text",
+                "content_type": "text/plain",
+                "visibility": "PUBLIC",
+                "image": image_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Image uploads are only allowed for image content types.",
+        )
+
     def test_logged_in_author_can_create_all_supported_visibility_types(self):
         self.client.login(username="entryuser", password="entrypass123")
         for visibility in ["PUBLIC", "UNLISTED", "FRIENDS"]:
@@ -189,3 +218,19 @@ class EntryBrowserFlowTests(TestCase):
         content = response.content.decode()
 
         self.assertLess(content.index("Newer"), content.index("Older"))
+
+    def test_stream_renders_markdown_content(self):
+        Entry.objects.create(
+            author=self.author,
+            title="Markdown post",
+            content="**bold** and *italic*",
+            content_type="text/markdown",
+            visibility="PUBLIC",
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.get(reverse("stream-page"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<strong>bold</strong>", html=False)
+        self.assertContains(response, "<em>italic</em>", html=False)
