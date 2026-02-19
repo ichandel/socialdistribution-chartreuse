@@ -47,14 +47,14 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
 | US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [-] | Subhan Noor |  |
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
-| US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [ ] |  |  |
-| US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [ ] |  |  |
+| US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
+| US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | dev |
 | US-20 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [x] | Mohammed Al Robiay | dev |
-| US-21 | As an author, I want to edit my entries locally, so that I'm not stuck with a typo on a popular entry. | [ ] |  |  |
-| US-22 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [ ] |  |  |
-| US-23 | As an author, I want my "stream" page to be sorted with the most recent entries first. | [ ] |  |  |
-| US-24 | As an author, I want my stream page to show me the most recent version of an entry if it has been edited. | [ ] |  |  |
-| US-25 | As an author, I want my stream page to not show me entries that have been deleted. | [ ] |  |  |
+| US-21 | As an author, I want to edit my entries locally, so that I'm not stuck with a typo on a popular entry. | [x] | Mohammed Al Robiay | dev |
+| US-22 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [x] | Mohammed Al Robiay | dev |
+| US-23 | As an author, I want my "stream" page to be sorted with the most recent entries first. | [x] | Mohammed Al Robiay | dev |
+| US-24 | As an author, I want my stream page to show me the most recent version of an entry if it has been edited. | [x] | Mohammed Al Robiay | dev |
+| US-25 | As an author, I want my stream page to not show me entries that have been deleted. | [x] | Mohammed Al Robiay | dev |
 | US-26 | As an author, I should be able to browse the public entries of everyone, so that I can see what's going on beyond authors I follow. | [ ] |  |  |
 | US-27 | As an author, other authors cannot modify my entries, so that I don't get impersonated. | [ ] |  |  |
 | US-28 | As an author, entries I create should always be visible to me until they are deleted, so I can find them to edit them or review them or get the link or whatever I want to do with them. | [ ] |  |  |

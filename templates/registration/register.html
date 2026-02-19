@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Register | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card" style="max-width: 480px; margin: 1rem auto 0;">
+        <h2 class="page-title">Create account</h2>
+        <p class="muted">Join your node and start posting entries.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Create account</button>
+        </form>
+        <p class="muted" style="margin-top: 0.75rem;">
+            Already registered? <a href="{% url 'login' %}">Sign in here</a>.
+        </p>
+    </section>
+{% endblock %}
