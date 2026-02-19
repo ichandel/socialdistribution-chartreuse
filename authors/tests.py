@@ -77,3 +77,24 @@ class AuthorProfilePageTests(TestCase):
         response = self.client.get(reverse("author-profile-page", args=[author.id]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Carol")
+
+
+class RegistrationViewTests(TestCase):
+    def test_register_page_renders(self):
+        response = self.client.get(reverse("register"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Already registered?")
+
+    def test_register_creates_user_and_author(self):
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "newuser",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(get_user_model().objects.filter(username="newuser").exists())
+        user = get_user_model().objects.get(username="newuser")
+        self.assertTrue(Author.objects.filter(user=user).exists())

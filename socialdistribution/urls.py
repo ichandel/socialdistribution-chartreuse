@@ -18,10 +18,12 @@ from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import include, path
+from authors.views import register
 from entries.views import stream_page
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path("accounts/register/", register, name="register"),
     path("accounts/", include("django.contrib.auth.urls")),
     path('api/', include('authors.urls')),
     path('', include('authors.web_urls')),
