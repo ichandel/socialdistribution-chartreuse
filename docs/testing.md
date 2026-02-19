@@ -24,3 +24,8 @@ From repository root:
   - login required for `/entries/` and `/entries/new/`
   - logged-in author can create an entry from browser form
   - `/entries/` lists only the logged-in author's entries
+- Browser stream page:
+  - login required for `/stream/`
+  - includes public entries + logged-in author's own entries
+  - excludes non-public entries from other authors
+  - sorts entries newest first

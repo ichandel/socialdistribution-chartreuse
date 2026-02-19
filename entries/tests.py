@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 
 from authors.models import Author
 
@@ -22,9 +25,11 @@ class EntryBrowserFlowTests(TestCase):
     def test_entries_pages_require_login(self):
         list_response = self.client.get(reverse("entry-list"))
         create_response = self.client.get(reverse("entry-create"))
+        stream_response = self.client.get(reverse("stream-page"))
 
         self.assertEqual(list_response.status_code, 302)
         self.assertEqual(create_response.status_code, 302)
+        self.assertEqual(stream_response.status_code, 302)
 
     def test_logged_in_author_can_create_entry_from_browser(self):
         self.client.login(username="entryuser", password="entrypass123")
@@ -72,3 +77,64 @@ class EntryBrowserFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Mine")
         self.assertNotContains(response, "Not mine")
+
+    def test_stream_shows_public_entries_and_own_private_entries(self):
+        other_user = get_user_model().objects.create_user(
+            username="other2",
+            password="otherpass123",
+        )
+        other_author = Author.objects.create(
+            user=other_user,
+            display_name="Other User 2",
+            host="http://127.0.0.1:8000/",
+        )
+        Entry.objects.create(
+            author=self.author,
+            title="My friends entry",
+            content="my private-ish content",
+            visibility="FRIENDS",
+        )
+        Entry.objects.create(
+            author=other_author,
+            title="Public by other",
+            content="public content",
+            visibility="PUBLIC",
+        )
+        Entry.objects.create(
+            author=other_author,
+            title="Unlisted by other",
+            content="hidden content",
+            visibility="UNLISTED",
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.get(reverse("stream-page"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "My friends entry")
+        self.assertContains(response, "Public by other")
+        self.assertNotContains(response, "Unlisted by other")
+
+    def test_stream_sorts_entries_newest_first(self):
+        older = Entry.objects.create(
+            author=self.author,
+            title="Older",
+            content="old",
+            visibility="PUBLIC",
+        )
+        newer = Entry.objects.create(
+            author=self.author,
+            title="Newer",
+            content="new",
+            visibility="PUBLIC",
+        )
+        older.published_at = timezone.now() - timedelta(days=1)
+        older.save(update_fields=["published_at"])
+        newer.published_at = timezone.now()
+        newer.save(update_fields=["published_at"])
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.get(reverse("stream-page"))
+        content = response.content.decode()
+
+        self.assertLess(content.index("Newer"), content.index("Older"))

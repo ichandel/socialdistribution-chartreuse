@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stream</title>
+</head>
+<body>
+    <main>
+        <h1>Stream</h1>
+        <p><a href="{% url 'entry-list' %}">Manage my entries</a></p>
+
+        {% if entries %}
+            <ul>
+                {% for entry in entries %}
+                    <li>
+                        <article>
+                            <h2>{{ entry.title }}</h2>
+                            <p>
+                                <strong>Author:</strong> {{ entry.author.display_name }}
+                                |
+                                <strong>Visibility:</strong> {{ entry.visibility }}
+                            </p>
+                            <p>{{ entry.content }}</p>
+                        </article>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No stream entries yet.</p>
+        {% endif %}
+    </main>
+</body>
+</html>

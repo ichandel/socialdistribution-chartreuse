@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, path
+from entries.views import stream_page
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -23,4 +24,5 @@ urlpatterns = [
     path('api/', include('authors.urls')),
     path('', include('authors.web_urls')),
     path("entries/", include("entries.urls")),
+    path("stream/", stream_page, name="stream-page"),
 ]

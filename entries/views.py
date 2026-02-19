@@ -46,3 +46,23 @@ def entry_create(request):
         "entries/create.html",
         {"form": form, "missing_author": False},
     )
+
+
+@login_required
+def stream_page(request):
+    author = _current_author(request.user)
+    public_entries = Entry.objects.filter(
+        visibility="PUBLIC",
+        is_deleted=False,
+    )
+    own_entries = Entry.objects.none()
+    if author:
+        own_entries = Entry.objects.filter(author=author, is_deleted=False)
+
+    entries = (
+        (public_entries | own_entries)
+        .select_related("author")
+        .distinct()
+        .order_by("-published_at", "-created_at")
+    )
+    return render(request, "entries/stream.html", {"entries": entries, "author": author})
