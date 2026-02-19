@@ -1,5 +1,7 @@
 from datetime import timedelta
+from io import BytesIO
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -46,6 +48,34 @@ class EntryBrowserFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(
             Entry.objects.filter(author=self.author, title="My first entry").exists()
+        )
+
+    def test_logged_in_author_can_create_image_entry_from_browser(self):
+        self.client.login(username="entryuser", password="entrypass123")
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "test.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        response = self.client.post(
+            reverse("entry-create"),
+            {
+                "title": "Image entry",
+                "content": "",
+                "content_type": "image/png",
+                "visibility": "PUBLIC",
+                "image": image_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            Entry.objects.filter(author=self.author, title="Image entry").exists()
         )
 
     def test_logged_in_author_can_create_all_supported_visibility_types(self):

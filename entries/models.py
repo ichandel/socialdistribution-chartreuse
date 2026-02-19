@@ -8,6 +8,8 @@ class Entry(models.Model):
     CONTENT_TYPE_CHOICES = [
         ("text/plain", "Plain Text"),
         ("text/markdown", "Markdown"),
+        ("image/png", "PNG Image"),
+        ("image/jpeg", "JPEG Image"),
     ]
     VISIBILITY_CHOICES = [
         ("PUBLIC", "Public"),
@@ -17,7 +19,8 @@ class Entry(models.Model):
 
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="entries")
     title = models.CharField(max_length=200)
-    content = models.TextField()
+    content = models.TextField(blank=True, default="")
+    image = models.ImageField(upload_to="entries/", blank=True, null=True)
     content_type = models.CharField(
         max_length=30,
         choices=CONTENT_TYPE_CHOICES,
