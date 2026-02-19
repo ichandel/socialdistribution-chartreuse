@@ -47,8 +47,8 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
 | US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [-] | Subhan Noor |  |
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
-| US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [ ] |  |  |
-| US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [ ] |  |  |
+| US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
+| US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | dev |
 | US-20 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [x] | Mohammed Al Robiay | dev |
 | US-21 | As an author, I want to edit my entries locally, so that I'm not stuck with a typo on a popular entry. | [x] | Mohammed Al Robiay | dev |
 | US-22 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [x] | Mohammed Al Robiay | dev |

@@ -20,6 +20,10 @@ From repository root:
 - Author identity model behavior (`fqid` and `page` stability).
 - Single-author API response shape.
 - Author profile page render.
+- Logged-in author profile management:
+  - `/profile/` redirects to the user's author page
+  - `/profile/edit/` requires login
+  - logged-in author can edit name, description, GitHub, and upload/replace profile image
 - Browser entry management:
   - login required for `/entries/` and `/entries/new/`
   - logged-in author can create an entry from browser form

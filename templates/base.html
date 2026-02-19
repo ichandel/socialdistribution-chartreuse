@@ -188,6 +188,31 @@
         .danger-link {
             color: #b91c1c;
         }
+
+        .profile-header {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .avatar {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            border: 1px solid var(--border);
+            object-fit: cover;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+
+        .avatar-fallback {
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 1.6rem;
+        }
     </style>
 </head>
 <body>
@@ -196,6 +221,7 @@
             <h1 class="brand">SocialDistribution</h1>
             <nav class="nav">
                 {% if user.is_authenticated %}
+                    <a href="{% url 'my-profile-page' %}">Profile</a>
                     <a href="{% url 'entry-list' %}">My Entries</a>
                     <a href="{% url 'entry-create' %}">New Entry</a>
                     <a href="{% url 'stream-page' %}">Stream</a>
