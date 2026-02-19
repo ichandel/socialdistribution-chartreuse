@@ -70,6 +70,7 @@ Example response:
 - **URL**: `/entries/new/`
 - **Method**: `GET`, `POST`
 - **Purpose**: Browser form to author a new entry without using the API directly.
+- **Supported visibilities**: `PUBLIC`, `UNLISTED`, `FRIENDS`
 - **Authentication**: Session login required
 
 ### Browser Stream Page

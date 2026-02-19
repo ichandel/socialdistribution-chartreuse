@@ -48,6 +48,30 @@ class EntryBrowserFlowTests(TestCase):
             Entry.objects.filter(author=self.author, title="My first entry").exists()
         )
 
+    def test_logged_in_author_can_create_all_supported_visibility_types(self):
+        self.client.login(username="entryuser", password="entrypass123")
+        for visibility in ["PUBLIC", "UNLISTED", "FRIENDS"]:
+            response = self.client.post(
+                reverse("entry-create"),
+                {
+                    "title": f"{visibility} entry",
+                    "content": f"{visibility} content",
+                    "content_type": "text/plain",
+                    "visibility": visibility,
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+
+        self.assertTrue(
+            Entry.objects.filter(author=self.author, title="PUBLIC entry").exists()
+        )
+        self.assertTrue(
+            Entry.objects.filter(author=self.author, title="UNLISTED entry").exists()
+        )
+        self.assertTrue(
+            Entry.objects.filter(author=self.author, title="FRIENDS entry").exists()
+        )
+
     def test_entries_page_shows_only_logged_in_authors_entries(self):
         other_user = get_user_model().objects.create_user(
             username="other",
