@@ -25,6 +25,8 @@ From repository root:
   - logged-in author can create an entry from browser form
   - logged-in author can create `PUBLIC`, `UNLISTED`, and `FRIENDS` entries
   - `/entries/` lists only the logged-in author's entries
+  - logged-in author can edit only their own entries
+  - logged-in author can soft-delete only their own entries
 - Browser stream page:
   - login required for `/stream/`
   - includes public entries + logged-in author's own entries

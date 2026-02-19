@@ -234,3 +234,188 @@ class EntryBrowserFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "<strong>bold</strong>", html=False)
         self.assertContains(response, "<em>italic</em>", html=False)
+
+    def test_author_can_edit_own_entry(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Original",
+            content="original text",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(
+            reverse("entry-edit", args=[entry.id]),
+            {
+                "title": "Updated",
+                "content": "updated text",
+                "content_type": "text/plain",
+                "visibility": "PUBLIC",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry.refresh_from_db()
+        self.assertEqual(entry.title, "Updated")
+        self.assertEqual(entry.content, "updated text")
+
+    def test_author_cannot_edit_others_entry(self):
+        other_user = get_user_model().objects.create_user(
+            username="other3",
+            password="otherpass123",
+        )
+        other_author = Author.objects.get(user=other_user)
+        other_entry = Entry.objects.create(
+            author=other_author,
+            title="Other entry",
+            content="nope",
+            visibility="PUBLIC",
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.get(reverse("entry-edit", args=[other_entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_author_can_soft_delete_own_entry(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Delete me",
+            content="to be deleted",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(reverse("entry-delete", args=[entry.id]))
+
+        self.assertEqual(response.status_code, 302)
+        entry.refresh_from_db()
+        self.assertTrue(entry.is_deleted)
+
+        list_response = self.client.get(reverse("entry-list"))
+        self.assertNotContains(list_response, "Delete me")
+
+    def test_author_cannot_delete_others_entry(self):
+        other_user = get_user_model().objects.create_user(
+            username="other4",
+            password="otherpass123",
+        )
+        other_author = Author.objects.get(user=other_user)
+        other_entry = Entry.objects.create(
+            author=other_author,
+            title="Other entry delete",
+            content="still there",
+            visibility="PUBLIC",
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(reverse("entry-delete", args=[other_entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_author_can_remove_image_when_editing_entry(self):
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "test.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Image post",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image=image_file,
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(
+            reverse("entry-edit", args=[entry.id]),
+            {
+                "title": "Converted to text",
+                "content": "Now text only",
+                "content_type": "text/plain",
+                "visibility": "PUBLIC",
+                "remove_image": "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry.refresh_from_db()
+        self.assertFalse(bool(entry.image))
+        self.assertEqual(entry.content_type, "text/plain")
+
+    def test_author_can_edit_image_entry_without_reuploading_image(self):
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "keep.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Image post",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image=image_file,
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(
+            reverse("entry-edit", args=[entry.id]),
+            {
+                "title": "Retitled image post",
+                "content": "",
+                "content_type": "image/png",
+                "visibility": "PUBLIC",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry.refresh_from_db()
+        self.assertTrue(bool(entry.image))
+        self.assertEqual(entry.title, "Retitled image post")
+
+    def test_switching_image_entry_to_markdown_removes_existing_image(self):
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "switch.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Image to markdown",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image=image_file,
+        )
+
+        self.client.login(username="entryuser", password="entrypass123")
+        response = self.client.post(
+            reverse("entry-edit", args=[entry.id]),
+            {
+                "title": "Now markdown",
+                "content": "**hello**",
+                "content_type": "text/markdown",
+                "visibility": "PUBLIC",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry.refresh_from_db()
+        self.assertFalse(bool(entry.image))
+        self.assertEqual(entry.content_type, "text/markdown")
+        self.assertEqual(entry.content, "**hello**")

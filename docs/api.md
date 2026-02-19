@@ -73,6 +73,18 @@ Example response:
 - **Supported visibilities**: `PUBLIC`, `UNLISTED`, `FRIENDS`
 - **Authentication**: Session login required
 
+- **URL**: `/entries/{ENTRY_ID}/edit/`
+- **Method**: `GET`, `POST`
+- **Purpose**: Browser form to edit an existing local entry owned by the logged-in author.
+- **Authentication**: Session login required
+- **Access rule**: only owner can edit
+
+- **URL**: `/entries/{ENTRY_ID}/delete/`
+- **Method**: `POST`
+- **Purpose**: Soft-delete an existing local entry owned by the logged-in author.
+- **Authentication**: Session login required
+- **Access rule**: only owner can delete
+
 ### Browser Stream Page
 
 - **URL**: `/stream/`
