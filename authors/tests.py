@@ -21,16 +21,24 @@ class AuthorModelTests(TestCase):
             username="alice",
             password="testpass123",
         )
-        author = Author.objects.create(
-            user=user,
-            display_name="Alice",
-            host="http://127.0.0.1:8000/",
-        )
+        author = Author.objects.get(user=user)
+        author.display_name = "Alice"
+        author.host = "http://127.0.0.1:8000/"
+        author.save()
 
         self.assertEqual(author.user.username, "alice")
         self.assertEqual(str(author), "Alice")
         self.assertTrue(author.fqid.endswith(f"/api/authors/{author.id}"))
         self.assertTrue(author.page.endswith(f"/authors/{author.id}"))
+
+    def test_author_profile_is_auto_created_for_new_user(self):
+        user = get_user_model().objects.create_user(
+            username="autocreated",
+            password="testpass123",
+        )
+        author = Author.objects.get(user=user)
+        self.assertEqual(author.display_name, "autocreated")
+        self.assertEqual(author.host, "http://127.0.0.1:8000/")
 
 
 class AuthorApiTests(TestCase):
@@ -39,12 +47,11 @@ class AuthorApiTests(TestCase):
             username="bob",
             password="testpass123",
         )
-        author = Author.objects.create(
-            user=user,
-            display_name="Bob",
-            host="http://127.0.0.1:8000/",
-            github="https://github.com/bob",
-        )
+        author = Author.objects.get(user=user)
+        author.display_name = "Bob"
+        author.host = "http://127.0.0.1:8000/"
+        author.github = "https://github.com/bob"
+        author.save()
 
         response = self.client.get(reverse("author-detail", args=[author.id]))
         self.assertEqual(response.status_code, 200)
@@ -62,11 +69,10 @@ class AuthorProfilePageTests(TestCase):
             username="carol",
             password="testpass123",
         )
-        author = Author.objects.create(
-            user=user,
-            display_name="Carol",
-            host="http://127.0.0.1:8000/",
-        )
+        author = Author.objects.get(user=user)
+        author.display_name = "Carol"
+        author.host = "http://127.0.0.1:8000/"
+        author.save()
 
         response = self.client.get(reverse("author-profile-page", args=[author.id]))
         self.assertEqual(response.status_code, 200)

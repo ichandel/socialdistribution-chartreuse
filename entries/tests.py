@@ -18,11 +18,10 @@ class EntryBrowserFlowTests(TestCase):
             username="entryuser",
             password="entrypass123",
         )
-        self.author = Author.objects.create(
-            user=self.user,
-            display_name="Entry User",
-            host="http://127.0.0.1:8000/",
-        )
+        self.author = Author.objects.get(user=self.user)
+        self.author.display_name = "Entry User"
+        self.author.host = "http://127.0.0.1:8000/"
+        self.author.save()
 
     def test_entries_pages_require_login(self):
         list_response = self.client.get(reverse("entry-list"))
@@ -107,11 +106,10 @@ class EntryBrowserFlowTests(TestCase):
             username="other",
             password="otherpass123",
         )
-        other_author = Author.objects.create(
-            user=other_user,
-            display_name="Other User",
-            host="http://127.0.0.1:8000/",
-        )
+        other_author = Author.objects.get(user=other_user)
+        other_author.display_name = "Other User"
+        other_author.host = "http://127.0.0.1:8000/"
+        other_author.save()
         Entry.objects.create(
             author=self.author,
             title="Mine",
@@ -137,11 +135,10 @@ class EntryBrowserFlowTests(TestCase):
             username="other2",
             password="otherpass123",
         )
-        other_author = Author.objects.create(
-            user=other_user,
-            display_name="Other User 2",
-            host="http://127.0.0.1:8000/",
-        )
+        other_author = Author.objects.get(user=other_user)
+        other_author.display_name = "Other User 2"
+        other_author.host = "http://127.0.0.1:8000/"
+        other_author.save()
         Entry.objects.create(
             author=self.author,
             title="My friends entry",
