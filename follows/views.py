@@ -2,7 +2,7 @@ import json
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
 from authors.views import _author_to_json
@@ -216,3 +216,50 @@ def follow_web_delete(request, author_id):
             status=FollowRequest.STATUS_APPROVED,
         ).delete()
     return redirect("author-profile-page", author_id=author_id)
+
+
+@login_required
+def follow_requests_page(request):
+    """Browser page listing incoming follow requests (US-10); approve/deny from here (US-11)."""
+    current = _current_author(request)
+    if current is None:
+        return redirect("login")
+    requests_list = (
+        FollowRequest.objects.filter(
+            object=current,
+            status=FollowRequest.STATUS_PENDING,
+        )
+        .select_related("actor")
+        .order_by("-created_at")
+    )
+    return render(
+        request,
+        "follows/follow_requests.html",
+        {"follow_requests": requests_list},
+    )
+
+
+@login_required
+def follow_request_approve(request, request_id):
+    """POST: approve one follow request, redirect to follow-requests page."""
+    if request.method != "POST":
+        return redirect("follow-requests-page")
+    fr = get_object_or_404(FollowRequest, id=request_id)
+    current = _current_author(request)
+    if current is not None and fr.object_id == current.id:
+        fr.status = FollowRequest.STATUS_APPROVED
+        fr.save(update_fields=["status", "updated_at"])
+    return redirect("follow-requests-page")
+
+
+@login_required
+def follow_request_deny(request, request_id):
+    """POST: deny one follow request, redirect to follow-requests page."""
+    if request.method != "POST":
+        return redirect("follow-requests-page")
+    fr = get_object_or_404(FollowRequest, id=request_id)
+    current = _current_author(request)
+    if current is not None and fr.object_id == current.id:
+        fr.status = FollowRequest.STATUS_DENIED
+        fr.save(update_fields=["status", "updated_at"])
+    return redirect("follow-requests-page")

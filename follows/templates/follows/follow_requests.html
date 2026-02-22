@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Follow requests{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">Follow requests</h2>
+        <p class="muted">People who want to follow you. Approve or deny each request.</p>
+        {% if follow_requests %}
+            <ul class="clean">
+                {% for fr in follow_requests %}
+                    <li class="entry-item">
+                        <a href="{% url 'author-profile-page' fr.actor.id %}">{{ fr.actor.display_name }}</a>
+                        <span class="entry-meta">wants to follow you</span>
+                        <div class="entry-actions">
+                            <form class="inline-form" method="post" action="{% url 'follow-request-approve' fr.id %}">
+                                {% csrf_token %}
+                                <button type="submit">Approve</button>
+                            </form>
+                            <form class="inline-form" method="post" action="{% url 'follow-request-deny' fr.id %}">
+                                {% csrf_token %}
+                                <button type="submit" class="link-button danger-link">Deny</button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No pending follow requests.</p>
+        {% endif %}
+    </section>
+{% endblock %}
