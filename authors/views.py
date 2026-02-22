@@ -139,3 +139,9 @@ def author_list(request):
         "type": "authors",
         "authors": [_author_to_json(request, a) for a in authors],
     })
+
+
+def author_list_page(request):
+    """Public page listing all authors on this node (US-16 community UI)."""
+    authors = Author.objects.all()
+    return render(request, "authors/list.html", {"authors": authors})
