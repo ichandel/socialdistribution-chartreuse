@@ -1,6 +1,12 @@
 from django.urls import path
 
-from .views import follow_action, followers_list, following_list
+from .views import (
+    follow_action,
+    follow_request_detail,
+    follow_requests_list,
+    followers_list,
+    following_list,
+)
 
 urlpatterns = [
     path(
@@ -17,5 +23,15 @@ urlpatterns = [
         "authors/<uuid:author_id>/follow/",
         follow_action,
         name="api-follow-action",
+    ),
+    path(
+        "follow-requests/",
+        follow_requests_list,
+        name="api-follow-requests-list",
+    ),
+    path(
+        "follow-requests/<uuid:request_id>/",
+        follow_request_detail,
+        name="api-follow-request-detail",
     ),
 ]

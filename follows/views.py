@@ -1,3 +1,5 @@
+import json
+
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 
@@ -121,3 +123,58 @@ def follow_action(request, author_id):
         return HttpResponse(status=204)
 
     return JsonResponse({"error": "Method not allowed"}, status=405)
+
+
+def follow_requests_list(request):
+    """GET /api/follow-requests/ — incoming PENDING requests for the current author (US-10)."""
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+    current = _current_author(request)
+    if current is None:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    qs = FollowRequest.objects.filter(
+        object=current,
+        status=FollowRequest.STATUS_PENDING,
+    ).select_related("actor").order_by("-created_at")
+    items = [
+        {
+            "id": str(fr.id),
+            "actor": _author_to_json(request, fr.actor),
+            "status": fr.status,
+            "created_at": fr.created_at.isoformat(),
+        }
+        for fr in qs
+    ]
+    return JsonResponse({"type": "follow-requests", "follow_requests": items})
+
+
+def follow_request_detail(request, request_id):
+    """PUT /api/follow-requests/{id}/ — approve or deny an incoming request (US-11)."""
+    if request.method != "PUT":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+    current = _current_author(request)
+    if current is None:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    fr = get_object_or_404(FollowRequest, id=request_id)
+    if fr.object_id != current.id:
+        return JsonResponse({"error": "Forbidden"}, status=403)
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    status_val = data.get("status")
+    if status_val not in (FollowRequest.STATUS_APPROVED, FollowRequest.STATUS_DENIED):
+        return JsonResponse(
+            {"error": "status must be APPROVED or DENIED"},
+            status=400,
+        )
+    fr.status = status_val
+    fr.save(update_fields=["status", "updated_at"])
+    return JsonResponse({
+        "id": str(fr.id),
+        "actor": _author_to_json(request, fr.actor),
+        "object": _author_to_json(request, fr.object),
+        "status": fr.status,
+        "created_at": fr.created_at.isoformat(),
+        "updated_at": fr.updated_at.isoformat(),
+    })
