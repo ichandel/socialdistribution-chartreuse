@@ -164,6 +164,38 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
   - sorted newest first
 - **Authentication**: Session login required
 
+### Follow (US-09, US-12)
+
+**GET** `/api/authors/{AUTHOR_ID}/followers/` — who follows this author. Paginated like author list (`page`, `size`). Response: `{"type": "authors", "authors": [...]}`. 200, 400 bad params, 404 no author, 405.
+
+**GET** `/api/authors/{AUTHOR_ID}/following/` — who this author follows. Same pagination and shape.
+
+**POST** `/api/authors/{AUTHOR_ID}/follow/` — send follow request (auth required). Creates PENDING; if already PENDING/APPROVED returns 200. If was DENIED, re-opens as PENDING. Body empty. Response 201: `{"type": "follow", "status": "pending"}`; 200: `"status": "following"` or `"pending"`. 400 can't follow yourself, 401, 404, 405.
+
+**DELETE** `/api/authors/{AUTHOR_ID}/follow/` — unfollow (auth required). 204, or 404 if not following, 401, 405.
+
+### Follow requests (US-10, US-11)
+
+**GET** `/api/follow-requests/` — list your incoming PENDING requests. Auth required. Response:
+
+```json
+{
+  "type": "follow-requests",
+  "follow_requests": [
+    {
+      "id": "uuid",
+      "actor": { "type": "author", "id": "...", "displayName": "...", ... },
+      "status": "PENDING",
+      "created_at": "2025-01-01T12:00:00Z"
+    }
+  ]
+}
+```
+
+**PUT** `/api/follow-requests/{REQUEST_ID}/` — approve or deny. Body: `{"status": "APPROVED"}` or `"DENIED"`. Only the person being followed can update. 200 returns updated request; 400 bad status, 403 not yours, 404, 405.
+
+**Browser:** `/follow-requests/` shows incoming requests with Approve/Deny. POST to `/follow/{AUTHOR_ID}/` and `/unfollow/{AUTHOR_ID}/` from a profile (redirects back to that profile). Login required.
+
 ## Notes
 
 - As user stories are implemented, add endpoint purpose, request fields, response fields, types, and examples.

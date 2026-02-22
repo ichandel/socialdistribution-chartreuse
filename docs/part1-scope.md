@@ -38,10 +38,10 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-06 | As an author, I want to be able to make my entries "unlisted," so that my followers see them, and anyone with the link can also see them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-07 | As an author, I want to be able to make my entries "friends-only," so that I don't have to worry about people I don't know seeing them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-08 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [ ] |  |  |
-| US-09 | As an author, I want to follow local authors, so that I can see their entries. | [ ] |  |  |
-| US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [ ] |  |  |
-| US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [ ] |  |  |
-| US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore. | [ ] |  |  |
+| US-09 | As an author, I want to follow local authors, so that I can see their entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
+| US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
+| US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
+| US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [ ] |  |  |
 | US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [ ] |  |  |
 | US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
@@ -63,8 +63,8 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [ ] |  |  |
 | US-32 | As an author, I want everyone to see my public entries in their stream. | [ ] |  |  |
 | US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself. | [ ] |  |  |
-| US-34 | As an author, if I am following another author, and they are following me (only after both follow requests are approved), I want us to be considered friends, so that they can see my friends-only entries. | [ ] |  |  |
-| US-35 | As an author, I want to unfriend other authors by unfollowing them, so that they can no longer see my friends-only entries. | [ ] |  |  |
+| US-34 | As an author, if I am following another author, and they are following me (only after both follow requests are approved), I want us to be considered friends, so that they can see my friends-only entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
+| US-35 | As an author, I want to unfriend other authors by unfollowing them, so that they can no longer see my friends-only entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 
 ## Definition of Done (Per Story)
 

@@ -48,7 +48,7 @@ class FollowRequest(models.Model):
 
 
 def are_friends(author_a, author_b):
-    """True if both authors have approved follow requests in both directions (US-34)."""
+    """Both have approved follows in both directions (mutual follow)."""
     if author_a is None or author_b is None:
         return False
     return (

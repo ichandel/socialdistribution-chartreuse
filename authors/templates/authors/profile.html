@@ -24,7 +24,7 @@
             </p>
         {% endif %}
 
-        {% if not can_edit and user.is_authenticated %}
+        {% if not can_edit and user.is_authenticated and can_follow or can_unfollow or request_pending %}
             <p class="entry-meta">
                 {% if request_pending %}
                     <span class="muted">Follow request sent.</span>
@@ -36,7 +36,7 @@
                 {% elif can_follow %}
                     <form class="inline-form" method="post" action="{% url 'follow-create' author.id %}">
                         {% csrf_token %}
-                        <button type="submit" class="button">Follow</button>
+                        <button type="submit">Follow</button>
                     </form>
                 {% endif %}
                 {% if is_friend %}

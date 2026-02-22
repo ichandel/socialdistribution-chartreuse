@@ -11,14 +11,14 @@ from .models import FollowRequest
 
 
 def _current_author(request):
-    """Return the Author for the authenticated user, or None."""
+    """Logged-in user's author, or None."""
     if not request.user.is_authenticated:
         return None
     return Author.objects.filter(user=request.user).first()
 
 
 def _parse_pagination(request):
-    """Return (page, size) or (None, None) and optional error JsonResponse."""
+    """Parse page/size from GET; return error response if invalid."""
     try:
         page = int(request.GET.get("page", 1))
         size = int(request.GET.get("size", 10))
@@ -34,7 +34,7 @@ def _parse_pagination(request):
 
 
 def followers_list(request, author_id):
-    """GET /api/authors/{id}/followers/ — paginated list of authors who follow this author."""
+    """Paginated list of authors who follow this author."""
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
     author = get_object_or_404(Author, id=author_id)
@@ -54,7 +54,7 @@ def followers_list(request, author_id):
 
 
 def following_list(request, author_id):
-    """GET /api/authors/{id}/following/ — paginated list of authors this author follows."""
+    """Paginated list of authors this author follows."""
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
     author = get_object_or_404(Author, id=author_id)
@@ -74,7 +74,7 @@ def following_list(request, author_id):
 
 
 def follow_action(request, author_id):
-    """POST = send follow request; DELETE = unfollow. GET not used for this endpoint."""
+    """POST to send follow request, DELETE to unfollow."""
     author = get_object_or_404(Author, id=author_id)
 
     if request.method == "POST":
@@ -127,7 +127,7 @@ def follow_action(request, author_id):
 
 
 def follow_requests_list(request):
-    """GET /api/follow-requests/ — incoming PENDING requests for the current author (US-10)."""
+    """Incoming PENDING follow requests for current author."""
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
     current = _current_author(request)
@@ -150,7 +150,7 @@ def follow_requests_list(request):
 
 
 def follow_request_detail(request, request_id):
-    """PUT /api/follow-requests/{id}/ — approve or deny an incoming request (US-11)."""
+    """Approve or deny one follow request (PUT with status APPROVED/DENIED)."""
     if request.method != "PUT":
         return JsonResponse({"error": "Method not allowed"}, status=405)
     current = _current_author(request)
@@ -183,20 +183,19 @@ def follow_request_detail(request, request_id):
 
 @login_required
 def follow_web_create(request, author_id):
-    """POST from profile: send follow request, then redirect back to profile."""
+    """Profile form: send follow request, redirect back to profile."""
     if request.method != "POST":
         return redirect("author-profile-page", author_id=author_id)
     author = get_object_or_404(Author, id=author_id)
     current = _current_author(request)
     if current is None or current.id == author.id:
         return redirect("author-profile-page", author_id=author_id)
-    FollowRequest.objects.get_or_create(
+    fr, created = FollowRequest.objects.get_or_create(
         actor=current,
         object=author,
         defaults={"status": FollowRequest.STATUS_PENDING},
     )
-    fr = FollowRequest.objects.get(actor=current, object=author)
-    if fr.status == FollowRequest.STATUS_DENIED:
+    if not created and fr.status == FollowRequest.STATUS_DENIED:
         fr.status = FollowRequest.STATUS_PENDING
         fr.save(update_fields=["status", "updated_at"])
     return redirect("author-profile-page", author_id=author_id)
@@ -204,7 +203,7 @@ def follow_web_create(request, author_id):
 
 @login_required
 def follow_web_delete(request, author_id):
-    """POST from profile: unfollow, then redirect back to profile."""
+    """Profile form: unfollow, redirect back to profile."""
     if request.method != "POST":
         return redirect("author-profile-page", author_id=author_id)
     author = get_object_or_404(Author, id=author_id)
@@ -220,7 +219,7 @@ def follow_web_delete(request, author_id):
 
 @login_required
 def follow_requests_page(request):
-    """Browser page listing incoming follow requests (US-10); approve/deny from here (US-11)."""
+    """Page to see and approve/deny incoming follow requests."""
     current = _current_author(request)
     if current is None:
         return redirect("login")
@@ -241,7 +240,7 @@ def follow_requests_page(request):
 
 @login_required
 def follow_request_approve(request, request_id):
-    """POST: approve one follow request, redirect to follow-requests page."""
+    """Approve one request, redirect to follow-requests page."""
     if request.method != "POST":
         return redirect("follow-requests-page")
     fr = get_object_or_404(FollowRequest, id=request_id)
@@ -254,7 +253,7 @@ def follow_request_approve(request, request_id):
 
 @login_required
 def follow_request_deny(request, request_id):
-    """POST: deny one follow request, redirect to follow-requests page."""
+    """Deny one request, redirect to follow-requests page."""
     if request.method != "POST":
         return redirect("follow-requests-page")
     fr = get_object_or_404(FollowRequest, id=request_id)
