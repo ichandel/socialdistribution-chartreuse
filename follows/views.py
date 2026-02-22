@@ -1,7 +1,8 @@
 import json
 
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 
 from authors.models import Author
 from authors.views import _author_to_json
@@ -178,3 +179,40 @@ def follow_request_detail(request, request_id):
         "created_at": fr.created_at.isoformat(),
         "updated_at": fr.updated_at.isoformat(),
     })
+
+
+@login_required
+def follow_web_create(request, author_id):
+    """POST from profile: send follow request, then redirect back to profile."""
+    if request.method != "POST":
+        return redirect("author-profile-page", author_id=author_id)
+    author = get_object_or_404(Author, id=author_id)
+    current = _current_author(request)
+    if current is None or current.id == author.id:
+        return redirect("author-profile-page", author_id=author_id)
+    FollowRequest.objects.get_or_create(
+        actor=current,
+        object=author,
+        defaults={"status": FollowRequest.STATUS_PENDING},
+    )
+    fr = FollowRequest.objects.get(actor=current, object=author)
+    if fr.status == FollowRequest.STATUS_DENIED:
+        fr.status = FollowRequest.STATUS_PENDING
+        fr.save(update_fields=["status", "updated_at"])
+    return redirect("author-profile-page", author_id=author_id)
+
+
+@login_required
+def follow_web_delete(request, author_id):
+    """POST from profile: unfollow, then redirect back to profile."""
+    if request.method != "POST":
+        return redirect("author-profile-page", author_id=author_id)
+    author = get_object_or_404(Author, id=author_id)
+    current = _current_author(request)
+    if current is not None:
+        FollowRequest.objects.filter(
+            actor=current,
+            object=author,
+            status=FollowRequest.STATUS_APPROVED,
+        ).delete()
+    return redirect("author-profile-page", author_id=author_id)

@@ -6,6 +6,8 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect, render
 
+from follows.models import FollowRequest, are_friends
+
 from .forms import AuthorProfileForm
 from .models import Author
 
@@ -73,10 +75,38 @@ def author_detail(request, author_id):
 def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     can_edit = request.user.is_authenticated and author.user_id == request.user.id
+    current_author = None
+    if request.user.is_authenticated:
+        current_author = Author.objects.filter(user=request.user).first()
+    is_own_profile = current_author and current_author.id == author.id
+    sent_fr = None
+    if current_author and not is_own_profile:
+        sent_fr = FollowRequest.objects.filter(
+            actor=current_author, object=author
+        ).first()
+    can_follow = (
+        not is_own_profile
+        and current_author
+        and (sent_fr is None or sent_fr.status == FollowRequest.STATUS_DENIED)
+    )
+    request_pending = sent_fr is not None and sent_fr.status == FollowRequest.STATUS_PENDING
+    can_unfollow = sent_fr is not None and sent_fr.status == FollowRequest.STATUS_APPROVED
+    is_friend = (
+        are_friends(current_author, author)
+        if current_author and not is_own_profile
+        else False
+    )
     return render(
         request,
         "authors/profile.html",
-        {"author": author, "can_edit": can_edit},
+        {
+            "author": author,
+            "can_edit": can_edit,
+            "can_follow": can_follow,
+            "can_unfollow": can_unfollow,
+            "request_pending": request_pending,
+            "is_friend": is_friend,
+        },
     )
 
 
