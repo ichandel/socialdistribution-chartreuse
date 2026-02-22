@@ -73,6 +73,7 @@ def following_list(request, author_id):
     })
 
 
+# The following view from Anysphere, Cursor, "Django view for follow endpoint: POST creates follow request or returns 200 if already PENDING/APPROVED, allow re-request if DENIED; DELETE removes approved follow and return 204", 2026-02-21.
 def follow_action(request, author_id):
     """POST to send follow request, DELETE to unfollow."""
     author = get_object_or_404(Author, id=author_id)

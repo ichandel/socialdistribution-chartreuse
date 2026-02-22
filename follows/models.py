@@ -4,6 +4,8 @@ from django.db import models
 
 from authors.models import Author
 
+# The following model and are_friends helper from Anysphere, Cursor, "Django model for follow requests: actor and object FKs, status PENDING/APPROVED/DENIED, unique on (actor, object), plus helper that returns True only when both directions are approved", 2026-02-20.
+
 
 class FollowRequest(models.Model):
     STATUS_PENDING = "PENDING"

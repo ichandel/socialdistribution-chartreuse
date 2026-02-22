@@ -24,7 +24,7 @@
             </p>
         {% endif %}
 
-        {% if not can_edit and user.is_authenticated and can_follow or can_unfollow or request_pending %}
+        {% if not can_edit and user.is_authenticated and can_follow or not can_edit and user.is_authenticated and can_unfollow or not can_edit and user.is_authenticated and request_pending %}
             <p class="entry-meta">
                 {% if request_pending %}
                     <span class="muted">Follow request sent.</span>
