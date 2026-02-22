@@ -45,7 +45,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [ ] |  |  |
 | US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [ ] |  |  |
 | US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
-| US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [-] | Subhan Noor |  |
+| US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [x] | Subhan Noor |  |
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
 | US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
 | US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | dev |
