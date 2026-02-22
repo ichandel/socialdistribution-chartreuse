@@ -1,8 +1,12 @@
 import json
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
+from .forms import AuthorProfileForm
 from .models import Author
 
 
@@ -10,20 +14,19 @@ def healthcheck(_request):
     return JsonResponse({"status": "ok", "service": "socialdistribution"})
 
 
-def author_profile_page(request, author_id):
-    author = get_object_or_404(Author, id=author_id)
-    return render(request, "authors/profile.html", {"author": author})
-
-
-def _author_to_json(author):
+def _author_to_json(request, author):
     """Build the API JSON object for one author. Used by author_detail and author_list."""
+    profile_image_url = ""
+    if author.profile_image:
+        profile_image_url = request.build_absolute_uri(author.profile_image.url)
     return {
         "type": "author",
         "id": author.fqid,
         "host": author.host,
         "displayName": author.display_name,
+        "description": author.description or "",
         "github": author.github or "",
-        "profileImage": author.profile_image or "",
+        "profileImage": profile_image_url,
         "page": author.page,
     }
 
@@ -31,7 +34,7 @@ def _author_to_json(author):
 def author_detail(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     if request.method == "GET":
-        return JsonResponse(_author_to_json(author))
+        return JsonResponse(_author_to_json(request, author))
     if request.method == "PUT":
         if not request.user.is_authenticated:
             return JsonResponse({"error": "Authentication required"}, status=401)
@@ -56,11 +59,61 @@ def author_detail(request, author_id):
             author.profile_image = (
                 data["profileImage"] if isinstance(data["profileImage"], str) else ""
             )
+        if "description" in data:
+            author.description = (
+                data["description"] if isinstance(data["description"], str) else ""
+            )
 
         author.save()
-        return JsonResponse(_author_to_json(author))
+        return JsonResponse(_author_to_json(request, author))
 
     return JsonResponse({"error": "Method not allowed"}, status=405)
+
+
+def author_profile_page(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+    can_edit = request.user.is_authenticated and author.user_id == request.user.id
+    return render(
+        request,
+        "authors/profile.html",
+        {"author": author, "can_edit": can_edit},
+    )
+
+
+@login_required
+def my_profile_page(request):
+    author = get_object_or_404(Author, user=request.user)
+    return redirect("author-profile-page", author_id=author.id)
+
+
+@login_required
+def edit_profile_page(request):
+    author = get_object_or_404(Author, user=request.user)
+    if request.method == "POST":
+        form = AuthorProfileForm(request.POST, request.FILES, instance=author)
+        if form.is_valid():
+            form.save()
+            return redirect("author-profile-page", author_id=author.id)
+    else:
+        form = AuthorProfileForm(instance=author)
+
+    return render(request, "authors/edit_profile.html", {"form": form, "author": author})
+
+
+def register(request):
+    if request.user.is_authenticated:
+        return redirect("entry-list")
+
+    if request.method == "POST":
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect("entry-list")
+    else:
+        form = UserCreationForm()
+
+    return render(request, "registration/register.html", {"form": form})
 
 
 def author_list(request):
@@ -84,5 +137,5 @@ def author_list(request):
     authors = Author.objects.all()[start : start + size]
     return JsonResponse({
         "type": "authors",
-        "authors": [_author_to_json(a) for a in authors],
+        "authors": [_author_to_json(request, a) for a in authors],
     })

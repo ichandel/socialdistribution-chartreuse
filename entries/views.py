@@ -1,5 +1,5 @@
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
 
@@ -9,6 +9,15 @@ from .models import Entry
 
 def _current_author(user):
     return Author.objects.filter(user=user).first()
+
+
+def _get_owned_entry(author, entry_id):
+    return get_object_or_404(
+        Entry,
+        id=entry_id,
+        author=author,
+        is_deleted=False,
+    )
 
 
 @login_required
@@ -44,8 +53,58 @@ def entry_create(request):
     return render(
         request,
         "entries/create.html",
-        {"form": form, "missing_author": False},
+        {"form": form, "missing_author": False, "edit_mode": False},
     )
+
+
+@login_required
+def entry_edit(request, entry_id):
+    author = _current_author(request.user)
+    if not author:
+        return render(
+            request,
+            "entries/create.html",
+            {"form": None, "missing_author": True, "edit_mode": True},
+            status=400,
+        )
+
+    entry = _get_owned_entry(author, entry_id)
+    if request.method == "POST":
+        form = EntryForm(request.POST, request.FILES, instance=entry)
+        if form.is_valid():
+            updated = form.save(commit=False)
+            is_image_type = updated.content_type in {"image/png", "image/jpeg"}
+            if not is_image_type and updated.image:
+                # Switching away from image content type should drop old file.
+                updated.image.delete(save=False)
+                updated.image = None
+            if request.POST.get("remove_image") == "1" and updated.image:
+                updated.image.delete(save=False)
+                updated.image = None
+            updated.author = author
+            updated.save()
+            return redirect("entry-list")
+    else:
+        form = EntryForm(instance=entry)
+
+    return render(
+        request,
+        "entries/create.html",
+        {"form": form, "missing_author": False, "edit_mode": True, "entry": entry},
+    )
+
+
+@login_required
+def entry_delete(request, entry_id):
+    author = _current_author(request.user)
+    if not author:
+        return redirect("entry-list")
+
+    entry = _get_owned_entry(author, entry_id)
+    if request.method == "POST":
+        entry.is_deleted = True
+        entry.save()
+    return redirect("entry-list")
 
 
 @login_required

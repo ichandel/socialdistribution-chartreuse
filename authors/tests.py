@@ -1,3 +1,6 @@
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -51,6 +54,7 @@ class AuthorApiTests(TestCase):
         author.display_name = "Bob"
         author.host = "http://127.0.0.1:8000/"
         author.github = "https://github.com/bob"
+        author.description = "Building distributed apps."
         author.save()
 
         response = self.client.get(reverse("author-detail", args=[author.id]))
@@ -61,6 +65,7 @@ class AuthorApiTests(TestCase):
         self.assertEqual(data["id"], author.fqid)
         self.assertEqual(data["displayName"], "Bob")
         self.assertEqual(data["host"], "http://127.0.0.1:8000/")
+        self.assertEqual(data["description"], "Building distributed apps.")
 
 
 class AuthorProfilePageTests(TestCase):
@@ -77,6 +82,59 @@ class AuthorProfilePageTests(TestCase):
         response = self.client.get(reverse("author-profile-page", args=[author.id]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Carol")
+
+    def test_logged_in_author_can_edit_profile(self):
+        from PIL import Image
+
+        user = get_user_model().objects.create_user(
+            username="editme",
+            password="testpass123",
+        )
+        author = Author.objects.get(user=user)
+        self.client.login(username="editme", password="testpass123")
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "avatar.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+
+        response = self.client.post(
+            reverse("author-edit-profile"),
+            {
+                "display_name": "Edited Name",
+                "description": "New profile description",
+                "github": "https://github.com/editme",
+                "profile_image": image_file,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        author.refresh_from_db()
+        self.assertEqual(author.display_name, "Edited Name")
+        self.assertEqual(author.description, "New profile description")
+        self.assertEqual(author.github, "https://github.com/editme")
+        self.assertTrue(bool(author.profile_image))
+
+    def test_edit_profile_requires_login(self):
+        response = self.client.get(reverse("author-edit-profile"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_my_profile_redirects_to_author_page(self):
+        user = get_user_model().objects.create_user(
+            username="myprofileuser",
+            password="testpass123",
+        )
+        author = Author.objects.get(user=user)
+        self.client.login(username="myprofileuser", password="testpass123")
+        response = self.client.get(reverse("my-profile-page"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            reverse("author-profile-page", args=[author.id]),
+        )
 
 
 class RegistrationViewTests(TestCase):

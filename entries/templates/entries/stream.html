@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load entry_extras %}
 
 {% block title %}Stream | SocialDistribution{% endblock %}
 
@@ -17,7 +18,7 @@
                                 Author: {{ entry.author.display_name }} | Visibility: {{ entry.visibility }}
                             </p>
                             {% if entry.content %}
-                                <p>{{ entry.content }}</p>
+                                <div>{{ entry|render_entry_content }}</div>
                             {% endif %}
                             {% if entry.image %}
                                 <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">

@@ -1,12 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}Create Entry | SocialDistribution{% endblock %}
+{% block title %}{% if edit_mode %}Edit Entry{% else %}Create Entry{% endif %} | SocialDistribution{% endblock %}
 
 {% block content %}
     <section class="card">
-        <h2 class="page-title">Create Entry</h2>
+        <h2 class="page-title">{% if edit_mode %}Edit Entry{% else %}Create Entry{% endif %}</h2>
         <p class="muted">
-            Choose text, markdown, or image content and publish.
+            {% if edit_mode %}
+                Update your entry details.
+            {% else %}
+                Choose text, markdown, or image content and publish.
+            {% endif %}
             <a href="{% url 'entry-list' %}">Back to my entries</a>
         </p>
 
@@ -15,9 +19,74 @@
         {% else %}
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
-                {{ form.as_p }}
-                <button type="submit">Publish</button>
+                <p>
+                    {{ form.title.label_tag }}
+                    {{ form.title }}
+                    {{ form.title.errors }}
+                </p>
+                <p id="content-field-wrapper">
+                    {{ form.content.label_tag }}
+                    {{ form.content }}
+                    {{ form.content.errors }}
+                </p>
+                <p>
+                    {{ form.content_type.label_tag }}
+                    {{ form.content_type }}
+                    {{ form.content_type.errors }}
+                </p>
+                <p id="image-field-wrapper">
+                    {{ form.image.label_tag }}
+                    {{ form.image }}
+                    {{ form.image.errors }}
+                </p>
+                {% if edit_mode and entry.image %}
+                    <input type="hidden" id="remove-image-flag" name="remove_image" value="0">
+                    <div class="entry-actions" id="existing-image-controls">
+                        <a href="{{ entry.image.url }}" target="_blank" rel="noopener">Current image</a>
+                        <button type="submit" onclick="document.getElementById('remove-image-flag').value='1'" class="link-button danger-link">
+                            🗑 Remove image
+                        </button>
+                    </div>
+                {% endif %}
+                <p>
+                    {{ form.visibility.label_tag }}
+                    {{ form.visibility }}
+                    {{ form.visibility.errors }}
+                </p>
+                <button type="submit">{% if edit_mode %}Save changes{% else %}Publish{% endif %}</button>
             </form>
+            <script>
+                (function () {
+                    const contentType = document.getElementById("id_content_type");
+                    const imageWrapper = document.getElementById("image-field-wrapper");
+                    const contentWrapper = document.getElementById("content-field-wrapper");
+                    const contentInput = document.getElementById("id_content");
+                    const existingImageControls = document.getElementById("existing-image-controls");
+                    const removeImageFlag = document.getElementById("remove-image-flag");
+
+                    function isImageType(value) {
+                        return value === "image/png" || value === "image/jpeg";
+                    }
+
+                    function syncFields() {
+                        const imageSelected = isImageType(contentType.value);
+                        imageWrapper.style.display = imageSelected ? "block" : "none";
+                        contentWrapper.style.display = imageSelected ? "none" : "block";
+                        if (imageSelected && contentInput) {
+                            contentInput.value = "";
+                        }
+                        if (existingImageControls) {
+                            existingImageControls.style.display = imageSelected ? "flex" : "none";
+                        }
+                        if (removeImageFlag) {
+                            removeImageFlag.value = imageSelected ? "0" : "1";
+                        }
+                    }
+
+                    syncFields();
+                    contentType.addEventListener("change", syncFields);
+                })();
+            </script>
         {% endif %}
     </section>
 {% endblock %}
