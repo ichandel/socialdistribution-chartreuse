@@ -28,6 +28,7 @@ Rule: if a story is marked done, it must have UI/API (when relevant), tests, and
 
 Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 
+
 | ID    | User Story (exact from spec)                                                                                                                                                                                | Status | Done By            | Branch                       |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------ | ---------------------------- |
 | US-01 | As an author, I want a consistent identity per node, so that URLs to me/my entries are predictable and don't stop working.                                                                                  | [x]    | Mohammed Al Robiay | feature/authors-us01         |
@@ -42,9 +43,9 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-10 | As an author, I want to know if I have "follow requests," so I can approve them.                                                                                                                            | [ ]    |                    |                              |
 | US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like.                                                                         | [ ]    |                    |                              |
 | US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore.                                                                                                 | [ ]    |                    |                              |
-| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply.                                                                                                                  | [-]    | Ayub Ali           |                              |
-| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation.                                                                                                                      | [-]    | Ayub Ali           |                              |
-| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation.                                                                                                                     | [-]    | Ayub Ali           |                              |
+| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply.                                                                                                                  | [-]    | Ayub          |                              |
+| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation.                                                                                                                      | [-]    | Ayub           |                              |
+| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation.                                                                                                                     | [-]    | Ayub           |                              |
 | US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community.                                                                                                     | [-]    | Subhan Noor        |                              |
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it.                                                                                                            | [ ]    |                    |                              |
 | US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub.                                                                                                                 | [x]    | Mohammed Al Robiay | dev                          |
@@ -65,6 +66,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself.                                                                    | [ ]    |                    |                              |
 | US-34 | As an author, if I am following another author, and they are following me (only after both follow requests are approved), I want us to be considered friends, so that they can see my friends-only entries. | [ ]    |                    |                              |
 | US-35 | As an author, I want to unfriend other authors by unfollowing them, so that they can no longer see my friends-only entries.                                                                                 | [ ]    |                    |                              |
+
 
 ## Definition of Done (Per Story)
 
@@ -98,3 +100,4 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 - Stories missing tests: `US-..`
 - Stories missing docs: `US-..`
 - Candidate Part 1 submission commit hash: `...`
+
