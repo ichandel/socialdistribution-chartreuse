@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
@@ -18,6 +19,20 @@ def _get_owned_entry(author, entry_id):
         author=author,
         is_deleted=False,
     )
+
+
+def _can_view_entry(request, entry, author):
+    if entry.is_deleted:
+        return False
+    if entry.visibility in {"PUBLIC", "UNLISTED"}:
+        return True
+    if entry.visibility == "FRIENDS":
+        return bool(author and entry.author_id == author.id)
+    return False
+
+
+def _entry_fqid(entry):
+    return f"{entry.author.fqid.rstrip('/')}/entries/{entry.id}"
 
 
 @login_required
@@ -75,7 +90,6 @@ def entry_edit(request, entry_id):
             updated = form.save(commit=False)
             is_image_type = updated.content_type in {"image/png", "image/jpeg"}
             if not is_image_type and updated.image:
-                # Switching away from image content type should drop old file.
                 updated.image.delete(save=False)
                 updated.image = None
             if request.POST.get("remove_image") == "1" and updated.image:
@@ -125,3 +139,18 @@ def stream_page(request):
         .order_by("-published_at", "-created_at")
     )
     return render(request, "entries/stream.html", {"entries": entries, "author": author})
+
+
+def entry_detail(request, pk):
+    entry = get_object_or_404(Entry.objects.select_related("author"), pk=pk)
+    author = _current_author(request.user) if request.user.is_authenticated else None
+    if not _can_view_entry(request, entry, author):
+        raise Http404("Entry not found.")
+
+    context = {
+        "entry": entry,
+        "author": author,
+        "author_fqid": author.fqid if author else "",
+        "entry_fqid": _entry_fqid(entry),
+    }
+    return render(request, "entries/detail.html", context)
