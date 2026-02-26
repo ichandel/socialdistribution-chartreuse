@@ -26,6 +26,7 @@ urlpatterns = [
     path("accounts/register/", register, name="register"),
     path("accounts/", include("django.contrib.auth.urls")),
     path('api/', include('authors.urls')),
+    path('api/', include('interactions.urls')),
     path('', include('authors.web_urls')),
     path("entries/", include("entries.urls")),
     path("stream/", stream_page, name="stream-page"),
