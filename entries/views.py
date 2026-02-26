@@ -33,8 +33,6 @@ def _can_view_entry(request, entry, author):
 
 def _entry_fqid(entry):
     return f"{entry.author.fqid.rstrip('/')}/entries/{entry.id}"
-
-
 @login_required
 def entry_list(request):
     author = _current_author(request.user)

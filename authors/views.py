@@ -1,9 +1,12 @@
+import json
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect, render
+
+from follows.models import FollowRequest, are_friends
 
 from .forms import AuthorProfileForm
 from .models import Author
@@ -13,32 +16,98 @@ def healthcheck(_request):
     return JsonResponse({"status": "ok", "service": "socialdistribution"})
 
 
-def author_detail(request, author_id):
-    author = get_object_or_404(Author, id=author_id)
+def _author_to_json(request, author):
+    """Build the API JSON object for one author. Used by author_detail and author_list."""
     profile_image_url = ""
     if author.profile_image:
         profile_image_url = request.build_absolute_uri(author.profile_image.url)
-    return JsonResponse(
-        {
-            "type": "author",
-            "id": author.fqid,
-            "host": author.host,
-            "displayName": author.display_name,
-            "description": author.description,
-            "github": author.github,
-            "profileImage": profile_image_url,
-            "page": author.page,
-        }
-    )
+    return {
+        "type": "author",
+        "id": author.fqid,
+        "host": author.host,
+        "displayName": author.display_name,
+        "description": author.description or "",
+        "github": author.github or "",
+        "profileImage": profile_image_url,
+        "page": author.page,
+    }
 
 
+def author_detail(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+    if request.method == "GET":
+        return JsonResponse(_author_to_json(request, author))
+    if request.method == "PUT":
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Authentication required"}, status=401)
+        if author.user != request.user:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+        if "displayName" in data:
+            val = data["displayName"]
+            if not isinstance(val, str) or len(val.strip()) == 0 or len(val) > 100:
+                return JsonResponse(
+                    {"error": "displayName must be a non-empty string, max 100 chars"},
+                    status=400,
+                )
+            author.display_name = val.strip()
+        if "github" in data:
+            author.github = data["github"] if isinstance(data["github"], str) else ""
+        if "profileImage" in data:
+            author.profile_image = (
+                data["profileImage"] if isinstance(data["profileImage"], str) else ""
+            )
+        if "description" in data:
+            author.description = (
+                data["description"] if isinstance(data["description"], str) else ""
+            )
+
+        author.save()
+        return JsonResponse(_author_to_json(request, author))
+
+    return JsonResponse({"error": "Method not allowed"}, status=405)
+
+
+# The following profile context logic from Anysphere, Cursor, "Add template context for author profile: can_follow, can_unfollow, request_pending, is_friend using FollowRequest and are_friends when viewer is logged in and not viewing own profile", 2026-02-21.
 def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     can_edit = request.user.is_authenticated and author.user_id == request.user.id
+    current_author = None
+    if request.user.is_authenticated:
+        current_author = Author.objects.filter(user=request.user).first()
+    is_own_profile = current_author and current_author.id == author.id
+    sent_fr = None
+    if current_author and not is_own_profile:
+        sent_fr = FollowRequest.objects.filter(
+            actor=current_author, object=author
+        ).first()
+    can_follow = (
+        not is_own_profile
+        and current_author
+        and (sent_fr is None or sent_fr.status == FollowRequest.STATUS_DENIED)
+    )
+    request_pending = sent_fr is not None and sent_fr.status == FollowRequest.STATUS_PENDING
+    can_unfollow = sent_fr is not None and sent_fr.status == FollowRequest.STATUS_APPROVED
+    is_friend = (
+        are_friends(current_author, author)
+        if current_author and not is_own_profile
+        else False
+    )
     return render(
         request,
         "authors/profile.html",
-        {"author": author, "can_edit": can_edit},
+        {
+            "author": author,
+            "can_edit": can_edit,
+            "can_follow": can_follow,
+            "can_unfollow": can_unfollow,
+            "request_pending": request_pending,
+            "is_friend": is_friend,
+        },
     )
 
 
@@ -76,3 +145,34 @@ def register(request):
         form = UserCreationForm()
 
     return render(request, "registration/register.html", {"form": form})
+
+
+def author_list(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 10))
+    except (ValueError, TypeError):
+        return JsonResponse(
+            {"error": "page and size must be positive integers"}, status=400
+        )
+
+    if page < 1 or size < 1:
+        return JsonResponse(
+            {"error": "page and size must be positive integers"}, status=400
+        )
+
+    start = (page - 1) * size
+    authors = Author.objects.all()[start : start + size]
+    return JsonResponse({
+        "type": "authors",
+        "authors": [_author_to_json(request, a) for a in authors],
+    })
+
+
+def author_list_page(request):
+    """Public page listing all authors on this node (US-16 community UI)."""
+    authors = Author.objects.all()
+    return render(request, "authors/list.html", {"authors": authors})

@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -68,6 +69,104 @@ class AuthorApiTests(TestCase):
         self.assertEqual(data["description"], "Building distributed apps.")
 
 
+class AuthorListApiTests(TestCase):
+    """US-16: paginated list of authors."""
+
+    def test_author_list_empty(self):
+        response = self.client.get(reverse("author-list"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "authors")
+        self.assertEqual(data["authors"], [])
+
+    def test_author_list_returns_authors(self):
+        get_user_model().objects.create_user(username="a1", password="p")
+        get_user_model().objects.create_user(username="a2", password="p")
+        response = self.client.get(reverse("author-list"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "authors")
+        self.assertEqual(len(data["authors"]), 2)
+        for item in data["authors"]:
+            self.assertEqual(item["type"], "author")
+            self.assertIn("id", item)
+            self.assertIn("displayName", item)
+            self.assertIn("host", item)
+            self.assertIn("page", item)
+
+    def test_author_list_pagination(self):
+        get_user_model().objects.create_user(username="p1", password="p")
+        get_user_model().objects.create_user(username="p2", password="p")
+        get_user_model().objects.create_user(username="p3", password="p")
+        response = self.client.get(reverse("author-list") + "?page=1&size=2")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["authors"]), 2)
+        response2 = self.client.get(reverse("author-list") + "?page=2&size=2")
+        self.assertEqual(response2.status_code, 200)
+        self.assertEqual(len(response2.json()["authors"]), 1)
+
+    def test_author_list_invalid_params(self):
+        response = self.client.get(reverse("author-list") + "?page=0")
+        self.assertEqual(response.status_code, 400)
+        response = self.client.get(reverse("author-list") + "?size=-1")
+        self.assertEqual(response.status_code, 400)
+
+    def test_author_list_method_not_allowed(self):
+        response = self.client.post(reverse("author-list"), {})
+        self.assertEqual(response.status_code, 405)
+
+
+class AuthorPutApiTests(TestCase):
+    """US-16: update own profile via PUT."""
+
+    def test_put_owner_succeeds(self):
+        user = get_user_model().objects.create_user(username="owner", password="p")
+        author = Author.objects.get(user=user)
+        self.client.login(username="owner", password="p")
+        response = self.client.put(
+            reverse("author-detail", args=[author.id]),
+            data=json.dumps({"displayName": "New Name"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["displayName"], "New Name")
+        author.refresh_from_db()
+        self.assertEqual(author.display_name, "New Name")
+
+    def test_put_other_user_forbidden(self):
+        get_user_model().objects.create_user(username="owner", password="p")
+        other = get_user_model().objects.create_user(username="other", password="p")
+        other_author = Author.objects.get(user=other)
+        self.client.login(username="owner", password="p")
+        response = self.client.put(
+            reverse("author-detail", args=[other_author.id]),
+            data=json.dumps({"displayName": "Hacked"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_put_unauthenticated(self):
+        user = get_user_model().objects.create_user(username="u", password="p")
+        author = Author.objects.get(user=user)
+        response = self.client.put(
+            reverse("author-detail", args=[author.id]),
+            data=json.dumps({"displayName": "X"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_put_invalid_json(self):
+        user = get_user_model().objects.create_user(username="u", password="p")
+        author = Author.objects.get(user=user)
+        self.client.login(username="u", password="p")
+        response = self.client.put(
+            reverse("author-detail", args=[author.id]),
+            data="not json",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+
 class AuthorProfilePageTests(TestCase):
     def test_get_author_profile_page(self):
         user = get_user_model().objects.create_user(
@@ -83,6 +182,12 @@ class AuthorProfilePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Carol")
 
+    def test_author_list_page_renders(self):
+        get_user_model().objects.create_user(username="listuser", password="p")
+        response = self.client.get(reverse("author-list-page"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Authors on this node")
+        self.assertContains(response, "listuser")
     def test_logged_in_author_can_edit_profile(self):
         from PIL import Image
 
