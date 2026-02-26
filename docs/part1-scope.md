@@ -42,9 +42,9 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
-| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [ ] |  |  |
-| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [ ] |  |  |
-| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [ ] |  |  |
+| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [X] | Ayub Ali | feature/comments-likes |
+| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [-] | Ayub Ali | feature/comments-likes |
+| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [-] | Ayub Ali | feature/comments-likes |
 | US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [x] | Subhan Noor |  |
 | US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
 | US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
@@ -98,3 +98,4 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 - Stories missing tests: `US-..`
 - Stories missing docs: `US-..`
 - Candidate Part 1 submission commit hash: `...`
+

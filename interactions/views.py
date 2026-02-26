@@ -1,0 +1,241 @@
+import json
+import uuid
+from base64 import b64decode
+from binascii import Error as BinasciiError
+
+from django.contrib.auth import authenticate
+from django.http import HttpResponseNotAllowed, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.csrf import csrf_exempt
+
+from authors.models import Author
+
+from .models import Comment
+
+
+def _parse_pagination(request):
+    try:
+        page_number = int(request.GET.get("page", 1))
+    except (TypeError, ValueError):
+        page_number = 1
+    try:
+        size = int(request.GET.get("size", 5))
+    except (TypeError, ValueError):
+        size = 5
+    page_number = max(page_number, 1)
+    size = max(size, 1)
+    return page_number, size
+
+
+def _slice_page(queryset, page_number, size):
+    start = (page_number - 1) * size
+    end = start + size
+    return queryset[start:end]
+
+
+def _api_base(request):
+    return request.build_absolute_uri("/").rstrip("/") + "/api/"
+
+
+def _web_base(request):
+    return request.build_absolute_uri("/").rstrip("/")
+
+
+def _entry_fqid_for_path(request, author_serial, entry_serial):
+    return f"{_api_base(request)}authors/{author_serial}/entries/{entry_serial}"
+
+
+def _entry_web_for_path(request, author_serial, entry_serial):
+    return f"{_web_base(request)}/authors/{author_serial}/entries/{entry_serial}"
+
+
+def _author_payload(request, author):
+    profile_image = ""
+    if author.profile_image:
+        profile_image = request.build_absolute_uri(author.profile_image.url)
+    return {
+        "type": "author",
+        "id": author.fqid,
+        "host": _api_base(request),
+        "displayName": author.display_name,
+        "web": author.page,
+        "github": author.github or "",
+        "profileImage": profile_image,
+    }
+
+
+def _parse_json_body(request):
+    if not request.body:
+        return {}
+    try:
+        return json.loads(request.body.decode("utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+
+def _basic_auth_user(request):
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Basic "):
+        return None
+    token = auth_header.split(" ", 1)[1].strip()
+    try:
+        decoded = b64decode(token).decode("utf-8")
+    except (BinasciiError, UnicodeDecodeError):
+        return None
+    if ":" not in decoded:
+        return None
+    username, password = decoded.split(":", 1)
+    if not username:
+        return None
+    return authenticate(request, username=username, password=password)
+
+
+def _serialize_comment(comment_obj):
+    entry_fqid = comment_obj.entry_fqid.rstrip("/")
+    web = entry_fqid.replace("/api/", "/", 1)
+    return {
+        "type": "comment",
+        "author": comment_obj.author_data,
+        "comment": comment_obj.comment,
+        "contentType": comment_obj.contentType,
+        "published": comment_obj.published.isoformat(),
+        "id": comment_obj.id,
+        "entry": entry_fqid,
+        "web": web,
+        "likes": {
+            "type": "likes",
+            "count": 0,
+            "src": [],
+        },
+    }
+
+
+@csrf_exempt
+def entry_comments(request, author_serial, entry_serial):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    page_number, size = _parse_pagination(request)
+    entry_fqid = _entry_fqid_for_path(request, author_serial, entry_serial)
+    queryset = Comment.objects.filter(entry_fqid=entry_fqid).order_by("-published")
+    count = queryset.count()
+    page = _slice_page(queryset, page_number, size)
+    response = {
+        "type": "comments",
+        "id": f"{entry_fqid}/comments",
+        "web": _entry_web_for_path(request, author_serial, entry_serial),
+        "page_number": page_number,
+        "size": size,
+        "count": count,
+        "src": [_serialize_comment(item) for item in page],
+    }
+    return JsonResponse(response)
+
+
+@csrf_exempt
+def commented_collection(request, author_serial):
+    if request.method == "POST":
+        if not request.user.is_authenticated:
+            return JsonResponse({"detail": "Authentication required."}, status=401)
+        local_author = get_object_or_404(Author, user=request.user, id=author_serial)
+        payload = _parse_json_body(request)
+        if payload is None:
+            return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+
+        comment_text = (payload.get("comment") or "").strip()
+        if not comment_text:
+            return JsonResponse({"detail": "Field 'comment' is required."}, status=400)
+
+        entry_fqid = (payload.get("entry") or payload.get("entry_fqid") or "").strip()
+        if not entry_fqid:
+            return JsonResponse(
+                {"detail": "Field 'entry' (entry FQID) is required."},
+                status=400,
+            )
+
+        content_type = (payload.get("contentType") or "text/plain").strip() or "text/plain"
+        comment_serial = str(uuid.uuid4())
+        comment_fqid = f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}"
+        created = Comment.objects.create(
+            id=comment_fqid,
+            author_data=_author_payload(request, local_author),
+            local_author=local_author,
+            comment=comment_text,
+            contentType=content_type,
+            entry_fqid=entry_fqid.rstrip("/"),
+        )
+        return JsonResponse(_serialize_comment(created), status=201)
+
+    if request.method == "GET":
+        page_number, size = _parse_pagination(request)
+        queryset = Comment.objects.filter(local_author__id=author_serial).order_by(
+            "-published"
+        )
+        count = queryset.count()
+        page = _slice_page(queryset, page_number, size)
+        response = {
+            "type": "comments",
+            "id": f"{_api_base(request)}authors/{author_serial}/commented",
+            "web": f"{_web_base(request)}/authors/{author_serial}",
+            "page_number": page_number,
+            "size": size,
+            "count": count,
+            "src": [_serialize_comment(item) for item in page],
+        }
+        return JsonResponse(response)
+
+    return HttpResponseNotAllowed(["GET", "POST"])
+
+
+def commented_detail(request, author_serial, comment_serial):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    suffix = f"/api/authors/{author_serial}/commented/{comment_serial}"
+    comment_obj = get_object_or_404(
+        Comment,
+        local_author__id=author_serial,
+        id__endswith=suffix,
+    )
+    return JsonResponse(_serialize_comment(comment_obj))
+
+
+@csrf_exempt
+def inbox(request, author_serial):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    auth_user = _basic_auth_user(request)
+    if not auth_user:
+        return JsonResponse({"detail": "Authentication required."}, status=401)
+
+    payload = _parse_json_body(request)
+    if payload is None:
+        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+
+    object_type = payload.get("type")
+    if not object_type:
+        return JsonResponse({"detail": "Field 'type' is required."}, status=400)
+
+    if object_type == "comment":
+        author_data = payload.get("author")
+        comment_id = payload.get("id")
+        comment_text = payload.get("comment")
+        entry_fqid = payload.get("entry")
+        content_type = payload.get("contentType") or "text/plain"
+        if not isinstance(author_data, dict) or not comment_id or not comment_text or not entry_fqid:
+            return JsonResponse({"detail": "Invalid comment payload."}, status=400)
+
+        Comment.objects.update_or_create(
+            id=str(comment_id),
+            defaults={
+                "author_data": author_data,
+                "local_author": None,
+                "comment": str(comment_text),
+                "contentType": str(content_type),
+                "entry_fqid": str(entry_fqid).rstrip("/"),
+            },
+        )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    return JsonResponse({"detail": "Invalid type."}, status=400)

@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% load entry_extras %}
+
+{% block title %}{{ entry.title }} | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <div id="page-data"
+             data-author-fqid="{{ author_fqid }}"
+             data-entry-fqid="{{ entry_fqid }}">
+        </div>
+
+        <h2 class="page-title">{{ entry.title }}</h2>
+        <p class="entry-meta">
+            Author: {{ entry.author.display_name }} |
+            Published: {{ entry.published_at|date:"Y-m-d H:i" }}
+        </p>
+
+        {% if entry.content %}
+            <div class="entry-item" style="margin-bottom: 0.85rem;">
+                {{ entry|render_entry_content }}
+            </div>
+        {% endif %}
+        {% if entry.image %}
+            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="entry-actions" style="justify-content: space-between;">
+            <h3 style="margin: 0;">Comments (<span id="comments-count">0</span>)</h3>
+        </div>
+
+        <p id="comments-error" class="danger-link" style="display: none;"></p>
+
+        <ul id="comments-list" class="clean">
+            <li id="no-comments" class="muted">No comments yet.</li>
+        </ul>
+
+        {% if user.is_authenticated and author %}
+            <form id="comment-form" style="margin-top: 1rem;">
+                {% csrf_token %}
+                <p>
+                    <label for="comment-text">Add a comment</label>
+                    <textarea
+                        id="comment-text"
+                        name="comment"
+                        placeholder="Write a witty reply..."
+                        required
+                    ></textarea>
+                </p>
+                <button type="submit">Post Comment</button>
+            </form>
+        {% else %}
+            <p class="muted" style="margin-top: 1rem;">
+                Please <a href="{% url 'login' %}">log in</a> to comment.
+            </p>
+        {% endif %}
+    </section>
+
+    <script>
+        (function () {
+            const pageData = document.getElementById("page-data");
+            const commentsList = document.getElementById("comments-list");
+            const commentsCount = document.getElementById("comments-count");
+            const noComments = document.getElementById("no-comments");
+            const commentsError = document.getElementById("comments-error");
+            const form = document.getElementById("comment-form");
+            const textArea = document.getElementById("comment-text");
+
+            const entryFqid = pageData ? pageData.dataset.entryFqid : "";
+            const authorFqid = pageData ? pageData.dataset.authorFqid : "";
+
+            function getCookie(name) {
+                const cookies = document.cookie ? document.cookie.split(";") : [];
+                for (const cookie of cookies) {
+                    const trimmed = cookie.trim();
+                    if (trimmed.startsWith(name + "=")) {
+                        return decodeURIComponent(trimmed.slice(name.length + 1));
+                    }
+                }
+                return "";
+            }
+
+            function escapeHtml(value) {
+                return String(value || "")
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replaceAll('"', "&quot;")
+                    .replaceAll("'", "&#39;");
+            }
+
+            function extractAuthorId(fqid) {
+                const match = fqid.match(/\/authors\/([^/]+)/);
+                return match ? match[1] : "";
+            }
+
+            function extractEntryInfo(fqid) {
+                const match = fqid.match(/\/api\/authors\/([^/]+)\/entries\/([^/]+)/);
+                if (!match) {
+                    return { entryAuthorId: "", entryId: "" };
+                }
+                return { entryAuthorId: match[1], entryId: match[2] };
+            }
+
+            function showError(message) {
+                commentsError.textContent = message;
+                commentsError.style.display = "block";
+            }
+
+            function clearError() {
+                commentsError.textContent = "";
+                commentsError.style.display = "none";
+            }
+
+            function renderCommentItem(commentObj) {
+                const li = document.createElement("li");
+                li.className = "entry-item";
+                const authorName = commentObj.author && commentObj.author.displayName
+                    ? commentObj.author.displayName
+                    : "Unknown author";
+                const published = commentObj.published ? new Date(commentObj.published).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : "";
+                const text = commentObj.comment || "";
+
+                li.innerHTML = `
+                    <p class="entry-meta" style="margin-top: 0;">
+                        <strong>${escapeHtml(authorName)}</strong> | <span class="muted">${escapeHtml(published)}</span>
+                    </p>
+                    <p style="margin: 0 0 0.5rem;">${escapeHtml(text)}</p>
+                    <div class="entry-actions" style="margin-bottom: 0;">
+                        <button type="button" class="link-button">Like</button>
+                    </div>
+                `;
+                return li;
+            }
+
+            function updateCount(count) {
+                commentsCount.textContent = String(count);
+                if (noComments) {
+                    noComments.style.display = count > 0 ? "none" : "list-item";
+                }
+            }
+
+            function prependComment(commentObj) {
+                const item = renderCommentItem(commentObj);
+                commentsList.prepend(item);
+                const current = Number(commentsCount.textContent || "0");
+                updateCount(current + 1);
+            }
+
+            async function loadComments() {
+                clearError();
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId) {
+                    showError("Unable to resolve entry comments URL.");
+                    return;
+                }
+                const url = `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/comments?page=1&size=50`;
+                try {
+                    const response = await fetch(url, {
+                        method: "GET",
+                        headers: { "Accept": "application/json" },
+                    });
+                    if (!response.ok) {
+                        throw new Error("Failed to load comments.");
+                    }
+                    const data = await response.json();
+                    const items = Array.isArray(data.src) ? data.src : [];
+                    commentsList.innerHTML = "";
+                    updateCount(typeof data.count === "number" ? data.count : items.length);
+                    if (!items.length) {
+                        commentsList.appendChild(noComments);
+                        return;
+                    }
+                    items.forEach((item) => commentsList.appendChild(renderCommentItem(item)));
+                } catch (error) {
+                    showError(error.message || "Could not load comments.");
+                }
+            }
+
+            async function submitComment(event) {
+                event.preventDefault();
+                clearError();
+                if (!authorFqid) {
+                    showError("You must be logged in to comment.");
+                    return;
+                }
+                const authorId = extractAuthorId(authorFqid);
+                if (!authorId) {
+                    showError("Unable to resolve your author id.");
+                    return;
+                }
+                const text = (textArea.value || "").trim();
+                if (!text) {
+                    showError("Comment text is required.");
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/api/authors/${authorId}/commented`, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-CSRFToken": getCookie("csrftoken"),
+                        },
+                        body: JSON.stringify({
+                            comment: text,
+                            contentType: "text/plain",
+                            entry: entryFqid,
+                        }),
+                    });
+                    const data = await response.json();
+                    if (!response.ok) {
+                        throw new Error(data.detail || "Failed to post comment.");
+                    }
+                    textArea.value = "";
+                    prependComment(data);
+                } catch (error) {
+                    showError(error.message || "Could not post comment.");
+                }
+            }
+
+            loadComments();
+            if (form) {
+                form.addEventListener("submit", submitComment);
+            }
+        })();
+    </script>
+{% endblock %}

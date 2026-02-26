@@ -188,7 +188,6 @@ class AuthorProfilePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Authors on this node")
         self.assertContains(response, "listuser")
-
     def test_logged_in_author_can_edit_profile(self):
         from PIL import Image
 
