@@ -10,7 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from authors.models import Author
 
-from .models import Comment
+from .models import Comment, Like
 
 
 def _parse_pagination(request):
@@ -110,6 +110,16 @@ def _serialize_comment(comment_obj):
     }
 
 
+def _serialize_like(like_obj):
+    return {
+        "type": "like",
+        "author": like_obj.author_data,
+        "published": like_obj.published.isoformat(),
+        "id": like_obj.id,
+        "object": like_obj.object_fqid.rstrip("/"),
+    }
+
+
 @csrf_exempt
 def entry_comments(request, author_serial, entry_serial):
     if request.method != "GET":
@@ -198,6 +208,89 @@ def commented_detail(request, author_serial, comment_serial):
         id__endswith=suffix,
     )
     return JsonResponse(_serialize_comment(comment_obj))
+
+
+@csrf_exempt
+def entry_likes(request, author_serial, entry_serial):
+    object_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
+    if request.method == "GET":
+        page_number, size = _parse_pagination(request)
+        queryset = Like.objects.filter(object_fqid=object_fqid).order_by("-published")
+        count = queryset.count()
+        page = _slice_page(queryset, page_number, size)
+        response = {
+            "type": "likes",
+            "id": f"{object_fqid}/likes",
+            "web": _entry_web_for_path(request, author_serial, entry_serial),
+            "page_number": page_number,
+            "size": size,
+            "count": count,
+            "src": [_serialize_like(item) for item in page],
+        }
+        return JsonResponse(response)
+
+    if request.method == "POST":
+        if not request.user.is_authenticated:
+            return JsonResponse({"detail": "Authentication required."}, status=401)
+        local_author = get_object_or_404(Author, user=request.user, id=author_serial)
+        existing = Like.objects.filter(
+            local_author=local_author,
+            object_fqid=object_fqid,
+        ).first()
+        if existing:
+            return JsonResponse(_serialize_like(existing), status=200)
+
+        like_serial = str(uuid.uuid4())
+        like_fqid = f"{_api_base(request)}authors/{author_serial}/liked/{like_serial}"
+        created = Like.objects.create(
+            id=like_fqid,
+            author_data=_author_payload(request, local_author),
+            local_author=local_author,
+            object_fqid=object_fqid,
+        )
+        return JsonResponse(_serialize_like(created), status=201)
+
+    if request.method == "DELETE":
+        if not request.user.is_authenticated:
+            return JsonResponse({"detail": "Authentication required."}, status=401)
+        local_author = get_object_or_404(Author, user=request.user, id=author_serial)
+        Like.objects.filter(local_author=local_author, object_fqid=object_fqid).delete()
+        return JsonResponse({}, status=204)
+
+    return HttpResponseNotAllowed(["GET", "POST", "DELETE"])
+
+
+def liked_collection(request, author_serial):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    page_number, size = _parse_pagination(request)
+    queryset = Like.objects.filter(local_author__id=author_serial).order_by("-published")
+    count = queryset.count()
+    page = _slice_page(queryset, page_number, size)
+    response = {
+        "type": "likes",
+        "id": f"{_api_base(request)}authors/{author_serial}/liked",
+        "web": f"{_web_base(request)}/authors/{author_serial}",
+        "page_number": page_number,
+        "size": size,
+        "count": count,
+        "src": [_serialize_like(item) for item in page],
+    }
+    return JsonResponse(response)
+
+
+def liked_detail(request, author_serial, like_serial):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    suffix = f"/api/authors/{author_serial}/liked/{like_serial}"
+    like_obj = get_object_or_404(
+        Like,
+        local_author__id=author_serial,
+        id__endswith=suffix,
+    )
+    return JsonResponse(_serialize_like(like_obj))
 
 
 @csrf_exempt
