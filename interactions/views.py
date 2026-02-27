@@ -232,7 +232,10 @@ def entry_likes(request, author_serial, entry_serial):
     if request.method == "POST":
         if not request.user.is_authenticated:
             return JsonResponse({"detail": "Authentication required."}, status=401)
-        local_author = get_object_or_404(Author, user=request.user, id=author_serial)
+        try:
+            local_author = Author.objects.get(user=request.user)
+        except Author.DoesNotExist:
+            return JsonResponse({"detail": "Local author profile not found."}, status=404)
         existing = Like.objects.filter(
             local_author=local_author,
             object_fqid=object_fqid,
@@ -241,7 +244,7 @@ def entry_likes(request, author_serial, entry_serial):
             return JsonResponse(_serialize_like(existing), status=200)
 
         like_serial = str(uuid.uuid4())
-        like_fqid = f"{_api_base(request)}authors/{author_serial}/liked/{like_serial}"
+        like_fqid = f"{_api_base(request)}authors/{local_author.id}/liked/{like_serial}"
         created = Like.objects.create(
             id=like_fqid,
             author_data=_author_payload(request, local_author),
@@ -253,7 +256,10 @@ def entry_likes(request, author_serial, entry_serial):
     if request.method == "DELETE":
         if not request.user.is_authenticated:
             return JsonResponse({"detail": "Authentication required."}, status=401)
-        local_author = get_object_or_404(Author, user=request.user, id=author_serial)
+        try:
+            local_author = Author.objects.get(user=request.user)
+        except Author.DoesNotExist:
+            return JsonResponse({"detail": "Local author profile not found."}, status=404)
         Like.objects.filter(local_author=local_author, object_fqid=object_fqid).delete()
         return JsonResponse({}, status=204)
 
@@ -306,11 +312,11 @@ def inbox(request, author_serial):
     if payload is None:
         return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
 
-    object_type = payload.get("type")
-    if not object_type:
+    payload_type = payload.get("type")
+    if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
 
-    if object_type == "comment":
+    if payload_type == "comment":
         author_data = payload.get("author")
         comment_id = payload.get("id")
         comment_text = payload.get("comment")
@@ -331,7 +337,7 @@ def inbox(request, author_serial):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if object_type == "Like":
+    if payload_type in ["like", "Like"]:
         author_data = payload.get("author")
         like_id = payload.get("id")
         object_fqid = payload.get("object")
