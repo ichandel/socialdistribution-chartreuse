@@ -211,6 +211,43 @@ def commented_detail(request, author_serial, comment_serial):
 
 
 @csrf_exempt
+def comment_likes(request, author_serial, entry_serial, comment_serial):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    try:
+        page_number = int(request.GET.get("page", 1))
+    except (TypeError, ValueError):
+        page_number = 1
+    try:
+        size = int(request.GET.get("size", 50))
+    except (TypeError, ValueError):
+        size = 50
+    page_number = max(page_number, 1)
+    size = max(size, 1)
+
+    comment_fqid = (
+        f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}"
+    ).rstrip("/")
+    queryset = Like.objects.filter(object_fqid=comment_fqid).order_by("-published")
+    count = queryset.count()
+    page = _slice_page(queryset, page_number, size)
+    response = {
+        "type": "likes",
+        "id": (
+            f"{_api_base(request)}authors/{author_serial}/entries/"
+            f"{entry_serial}/comments/{comment_serial}/likes"
+        ),
+        "web": _entry_web_for_path(request, author_serial, entry_serial),
+        "page_number": page_number,
+        "size": size,
+        "count": count,
+        "src": [_serialize_like(item) for item in page],
+    }
+    return JsonResponse(response)
+
+
+@csrf_exempt
 def entry_likes(request, author_serial, entry_serial):
     object_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
     if request.method == "GET":

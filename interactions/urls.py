@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    comment_likes,
     commented_collection,
     commented_detail,
     entry_comments,
@@ -15,6 +16,11 @@ urlpatterns = [
         "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments",
         entry_comments,
         name="entry-comments",
+    ),
+    path(
+        "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments/<str:comment_serial>/likes",
+        comment_likes,
+        name="comment-likes",
     ),
     path(
         "authors/<uuid:author_serial>/entries/<str:entry_serial>/likes",
