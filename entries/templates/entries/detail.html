@@ -7,6 +7,7 @@
     <section class="card">
         <div id="page-data"
              data-author-fqid="{{ author_fqid }}"
+             data-entry-author-fqid="{{ entry.author.fqid }}"
              data-entry-fqid="{{ entry_fqid }}">
         </div>
 
@@ -24,6 +25,9 @@
         {% if entry.image %}
             <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
         {% endif %}
+        <div class="entry-actions" style="margin-top: 0.75rem;">
+            <button type="button" id="entry-like-button" class="link-button">Like (0)</button>
+        </div>
     </section>
 
     <section class="card">
@@ -67,9 +71,13 @@
             const commentsError = document.getElementById("comments-error");
             const form = document.getElementById("comment-form");
             const textArea = document.getElementById("comment-text");
+            const entryLikeButton = document.getElementById("entry-like-button");
 
             const entryFqid = pageData ? pageData.dataset.entryFqid : "";
             const authorFqid = pageData ? pageData.dataset.authorFqid : "";
+            const entryAuthorFqid = pageData ? pageData.dataset.entryAuthorFqid : "";
+            let entryLikesCount = 0;
+            let entryLikedByCurrentUser = false;
 
             function getCookie(name) {
                 const cookies = document.cookie ? document.cookie.split(";") : [];
@@ -102,6 +110,84 @@
                     return { entryAuthorId: "", entryId: "" };
                 }
                 return { entryAuthorId: match[1], entryId: match[2] };
+            }
+
+            function normalizeFqid(value) {
+                return String(value || "").replace(/\/+$/, "");
+            }
+
+            function updateEntryLikeButton() {
+                if (!entryLikeButton) {
+                    return;
+                }
+                entryLikeButton.textContent = entryLikedByCurrentUser
+                    ? `Unlike (${entryLikesCount})`
+                    : `Like (${entryLikesCount})`;
+            }
+
+            async function loadEntryLikes() {
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId || !entryLikeButton) {
+                    return;
+                }
+                try {
+                    const response = await fetch(
+                        `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/likes?page=1&size=50`,
+                        { method: "GET", headers: { "Accept": "application/json" } },
+                    );
+                    if (!response.ok) {
+                        return;
+                    }
+                    const data = await response.json();
+                    const likes = Array.isArray(data.src) ? data.src : [];
+                    entryLikesCount = typeof data.count === "number" ? data.count : likes.length;
+                    const current = normalizeFqid(authorFqid);
+                    entryLikedByCurrentUser = !!(
+                        current &&
+                        likes.some((item) => normalizeFqid(item.author && item.author.id) === current)
+                    );
+                    updateEntryLikeButton();
+                } catch (_error) {
+                    updateEntryLikeButton();
+                }
+            }
+
+            async function toggleEntryLike() {
+                if (!authorFqid) {
+                    showError("You must be logged in to like entries.");
+                    return;
+                }
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId) {
+                    showError("Unable to resolve entry likes URL.");
+                    return;
+                }
+                try {
+                    const method = entryLikedByCurrentUser ? "DELETE" : "POST";
+                    const response = await fetch(
+                        `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/likes`,
+                        {
+                            method,
+                            headers: {
+                                "Accept": "application/json",
+                                "X-CSRFToken": getCookie("csrftoken"),
+                            },
+                        },
+                    );
+                    if (!response.ok) {
+                        throw new Error("Failed to update like.");
+                    }
+                    if (entryLikedByCurrentUser) {
+                        entryLikesCount = Math.max(0, entryLikesCount - 1);
+                        entryLikedByCurrentUser = false;
+                    } else {
+                        entryLikesCount += 1;
+                        entryLikedByCurrentUser = true;
+                    }
+                    updateEntryLikeButton();
+                } catch (error) {
+                    showError(error.message || "Could not update like.");
+                }
             }
 
             function showError(message) {
@@ -223,8 +309,13 @@
             }
 
             loadComments();
+            loadEntryLikes();
             if (form) {
                 form.addEventListener("submit", submitComment);
+            }
+            if (entryLikeButton) {
+                updateEntryLikeButton();
+                entryLikeButton.addEventListener("click", toggleEntryLike);
             }
         })();
     </script>
