@@ -331,4 +331,21 @@ def inbox(request, author_serial):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
+    if object_type == "Like":
+        author_data = payload.get("author")
+        like_id = payload.get("id")
+        object_fqid = payload.get("object")
+        if not isinstance(author_data, dict) or not like_id or not object_fqid:
+            return JsonResponse({"detail": "Invalid like payload."}, status=400)
+
+        Like.objects.update_or_create(
+            id=str(like_id),
+            defaults={
+                "author_data": author_data,
+                "local_author": None,
+                "object_fqid": str(object_fqid).rstrip("/"),
+            },
+        )
+        return JsonResponse({"status": "ok"}, status=200)
+
     return JsonResponse({"detail": "Invalid type."}, status=400)
