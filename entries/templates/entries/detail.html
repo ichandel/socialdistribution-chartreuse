@@ -26,7 +26,7 @@
             <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
         {% endif %}
         <div class="entry-actions" style="margin-top: 0.75rem;">
-            <button type="button" id="entry-like-button" class="link-button">Like (0)</button>
+            <button type="button" id="entry-like-button" class="like-heart-button">♡ 0</button>
         </div>
     </section>
 
@@ -61,6 +61,39 @@
             </p>
         {% endif %}
     </section>
+
+    <style>
+        .like-heart-button {
+            border: 0;
+            background: transparent;
+            color: #6c757d;
+            padding: 0.1rem 0.2rem;
+            font-size: 0.95rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: color 0.15s ease, transform 0.12s ease;
+        }
+
+        .like-heart-button:hover {
+            background: transparent !important;
+            color: #495057;
+        }
+
+        .like-heart-button:focus,
+        .like-heart-button:focus-visible {
+            background: transparent !important;
+            outline: none;
+            box-shadow: none;
+        }
+
+        .like-heart-button:active {
+            transform: translateY(1px);
+        }
+
+        .like-heart-button.is-liked {
+            color: #e25555;
+        }
+    </style>
 
     <script>
         (function () {
@@ -121,8 +154,111 @@
                     return;
                 }
                 entryLikeButton.textContent = entryLikedByCurrentUser
-                    ? `Unlike (${entryLikesCount})`
-                    : `Like (${entryLikesCount})`;
+                    ? `♥ ${entryLikesCount}`
+                    : `♡ ${entryLikesCount}`;
+                entryLikeButton.classList.toggle("is-liked", entryLikedByCurrentUser);
+            }
+
+            function extractCommentSerial(commentFqid) {
+                const serialRaw = String(commentFqid || "").split("/commented/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function extractAuthorSerialFromApiFqid(fqid) {
+                const serialRaw = String(fqid || "").split("/api/authors/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function extractEntrySerial(entryFqidValue) {
+                const serialRaw = String(entryFqidValue || "").split("/entries/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function setCommentLikeButtonText(button, liked, count) {
+                const likeCount = Number.isFinite(count) ? count : Number(button.dataset.likeCount || "0");
+                button.textContent = liked ? `♥ ${likeCount}` : `♡ ${likeCount}`;
+                button.classList.toggle("is-liked", liked);
+            }
+
+            async function loadCommentLikeState(commentObj, button) {
+                const entryAuthorSerial = extractAuthorSerialFromApiFqid(entryAuthorFqid);
+                const entrySerial = extractEntrySerial(entryFqid);
+                const commentSerial = extractCommentSerial(commentObj.id);
+                if (!entryAuthorSerial || !entrySerial || !commentSerial) {
+                    button.dataset.likeCount = "0";
+                    setCommentLikeButtonText(button, false, 0);
+                    return;
+                }
+                try {
+                    const response = await fetch(
+                        `/api/authors/${entryAuthorSerial}/entries/${entrySerial}/comments/${commentSerial}/likes?page=1&size=50`,
+                        {
+                            method: "GET",
+                            headers: { "Accept": "application/json" },
+                        },
+                    );
+                    if (!response.ok) {
+                        setCommentLikeButtonText(button, false);
+                        return;
+                    }
+                    const data = await response.json();
+                    const likes = Array.isArray(data.src) ? data.src : [];
+                    const count = typeof data.count === "number" ? data.count : likes.length;
+                    const current = normalizeFqid(authorFqid);
+                    const liked = !!(
+                        current &&
+                        likes.some((item) => normalizeFqid(item.author && item.author.id) === current)
+                    );
+                    button.dataset.liked = liked ? "1" : "0";
+                    button.dataset.likeCount = String(count);
+                    setCommentLikeButtonText(button, liked, count);
+                } catch (_error) {
+                    button.dataset.likeCount = "0";
+                    setCommentLikeButtonText(button, false, 0);
+                }
+            }
+
+            async function toggleCommentLike(button) {
+                const commentFqid = button.dataset.commentFqid || "";
+                const likerSerial = extractAuthorSerialFromApiFqid(authorFqid);
+                const entrySerial = extractEntrySerial(entryFqid);
+                if (!authorFqid || !likerSerial) {
+                    showError("You must be logged in to like comments.");
+                    return;
+                }
+                if (!entrySerial || !commentFqid) {
+                    showError("Unable to resolve comment like URL.");
+                    return;
+                }
+                const liked = button.dataset.liked === "1";
+                const currentCount = Number(button.dataset.likeCount || "0");
+                const method = liked ? "DELETE" : "POST";
+                try {
+                    const response = await fetch(
+                        `/api/authors/${likerSerial}/entries/${entrySerial}/likes`,
+                        {
+                            method,
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json",
+                                "X-CSRFToken": getCookie("csrftoken"),
+                            },
+                            body: JSON.stringify({ object: commentFqid }),
+                        },
+                    );
+                    if (!response.ok) {
+                        throw new Error("Failed to update comment like.");
+                    }
+                    const nextLiked = !liked;
+                    const nextCount = nextLiked
+                        ? currentCount + 1
+                        : Math.max(0, currentCount - 1);
+                    button.dataset.liked = nextLiked ? "1" : "0";
+                    button.dataset.likeCount = String(nextCount);
+                    setCommentLikeButtonText(button, nextLiked, nextCount);
+                } catch (error) {
+                    showError(error.message || "Could not update comment like.");
+                }
             }
 
             async function loadEntryLikes() {
@@ -208,6 +344,7 @@
                     : "Unknown author";
                 const published = commentObj.published ? new Date(commentObj.published).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : "";
                 const text = commentObj.comment || "";
+                const commentFqid = String(commentObj.id || "");
 
                 li.innerHTML = `
                     <p class="entry-meta" style="margin-top: 0;">
@@ -215,9 +352,20 @@
                     </p>
                     <p style="margin: 0 0 0.5rem;">${escapeHtml(text)}</p>
                     <div class="entry-actions" style="margin-bottom: 0;">
-                        <button type="button" class="link-button">Like</button>
+                        <button type="button" class="like-heart-button comment-like-button">♡ 0</button>
                     </div>
                 `;
+                const commentLikeButton = li.querySelector(".comment-like-button");
+                if (commentLikeButton) {
+                    commentLikeButton.dataset.commentFqid = commentFqid;
+                    commentLikeButton.dataset.liked = "0";
+                    commentLikeButton.dataset.likeCount = "0";
+                    setCommentLikeButtonText(commentLikeButton, false, 0);
+                    loadCommentLikeState(commentObj, commentLikeButton);
+                    commentLikeButton.addEventListener("click", function () {
+                        toggleCommentLike(commentLikeButton);
+                    });
+                }
                 return li;
             }
 
