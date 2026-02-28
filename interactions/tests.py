@@ -347,3 +347,115 @@ class InteractionApiTests(TestCase):
         self.assertIn(response.status_code, [401, 403])
         data = response.json()
         self.assertIn("detail", data)
+
+    def test_author_can_like_comment(self):
+        comment = self._create_comment_direct(serial="us15-like-comment-1", text="target")
+        self._login_comment_author()
+
+        response = self.client.post(
+            self._entry_likes_url(self.author.id, self.entry.id),
+            data={"object": comment.id},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data["type"], "like")
+        self.assertEqual(data["object"], comment.id)
+        self.assertTrue(Like.objects.filter(object_fqid=comment.id).exists())
+
+    def test_author_cannot_like_comment_twice(self):
+        comment = self._create_comment_direct(serial="us15-like-comment-2", text="target")
+        self._login_comment_author()
+
+        first = self.client.post(
+            self._entry_likes_url(self.author.id, self.entry.id),
+            data={"object": comment.id},
+            content_type="application/json",
+        )
+        second = self.client.post(
+            self._entry_likes_url(self.author.id, self.entry.id),
+            data={"object": comment.id},
+            content_type="application/json",
+        )
+
+        self.assertEqual(first.status_code, 201)
+        first_data = first.json()
+        self.assertEqual(first_data["type"], "like")
+        self.assertEqual(second.status_code, 200)
+        second_data = second.json()
+        self.assertEqual(second_data["type"], "like")
+        self.assertEqual(Like.objects.filter(object_fqid=comment.id).count(), 1)
+
+    def test_get_likes_on_comment_correct_json_format(self):
+        comment = self._create_comment_direct(serial="us15-like-comment-3", text="target")
+        self._login_comment_author()
+        create_response = self.client.post(
+            self._entry_likes_url(self.author.id, self.entry.id),
+            data={"object": comment.id},
+            content_type="application/json",
+        )
+        self.assertEqual(create_response.status_code, 201)
+        create_data = create_response.json()
+        self.assertEqual(create_data["type"], "like")
+
+        comment_serial = comment.id.split("/commented/", 1)[1]
+        comment_likes_url = (
+            f"/api/authors/{self.entry_author.id}/entries/{self.entry.id}/comments/"
+            f"{comment_serial}/likes"
+        )
+        response = self.client.get(comment_likes_url)
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        for key in ["type", "id", "web", "page_number", "size", "count", "src"]:
+            self.assertIn(key, data)
+        self.assertEqual(data["type"], "likes")
+
+    def test_like_comment_object_field_is_comment_fqid(self):
+        comment = self._create_comment_direct(serial="us15-like-comment-4", text="target")
+        self._login_comment_author()
+
+        response = self.client.post(
+            self._entry_likes_url(self.author.id, self.entry.id),
+            data={"object": comment.id},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data["type"], "like")
+        self.assertTrue(data["object"].startswith("http://"))
+        self.assertIn("/commented/", data["object"])
+
+    def test_inbox_receives_comment_like(self):
+        comment = self._create_comment_direct(serial="us15-like-comment-5", text="target")
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        like_id = f"http://testserver/api/authors/{self.entry_author.id}/liked/inbox-comment-like-1"
+        payload = {
+            "type": "like",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "id": like_id,
+            "object": comment.id,
+        }
+
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertTrue(Like.objects.filter(id=like_id).exists())
+        self.assertTrue(Like.objects.filter(id=like_id, object_fqid=comment.id).exists())

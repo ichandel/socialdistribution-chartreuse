@@ -249,15 +249,15 @@ def comment_likes(request, author_serial, entry_serial, comment_serial):
 
 @csrf_exempt
 def entry_likes(request, author_serial, entry_serial):
-    object_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
+    entry_object_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
     if request.method == "GET":
         page_number, size = _parse_pagination(request)
-        queryset = Like.objects.filter(object_fqid=object_fqid).order_by("-published")
+        queryset = Like.objects.filter(object_fqid=entry_object_fqid).order_by("-published")
         count = queryset.count()
         page = _slice_page(queryset, page_number, size)
         response = {
             "type": "likes",
-            "id": f"{object_fqid}/likes",
+            "id": f"{entry_object_fqid}/likes",
             "web": _entry_web_for_path(request, author_serial, entry_serial),
             "page_number": page_number,
             "size": size,
@@ -269,13 +269,18 @@ def entry_likes(request, author_serial, entry_serial):
     if request.method == "POST":
         if not request.user.is_authenticated:
             return JsonResponse({"detail": "Authentication required."}, status=401)
+        payload = _parse_json_body(request)
+        if payload is None:
+            return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+        target_object_fqid = str(payload.get("object") or entry_object_fqid).strip().rstrip("/")
+
         try:
             local_author = Author.objects.get(user=request.user)
         except Author.DoesNotExist:
             return JsonResponse({"detail": "Local author profile not found."}, status=404)
         existing = Like.objects.filter(
             local_author=local_author,
-            object_fqid=object_fqid,
+            object_fqid=target_object_fqid,
         ).first()
         if existing:
             return JsonResponse(_serialize_like(existing), status=200)
@@ -286,18 +291,23 @@ def entry_likes(request, author_serial, entry_serial):
             id=like_fqid,
             author_data=_author_payload(request, local_author),
             local_author=local_author,
-            object_fqid=object_fqid,
+            object_fqid=target_object_fqid,
         )
         return JsonResponse(_serialize_like(created), status=201)
 
     if request.method == "DELETE":
         if not request.user.is_authenticated:
             return JsonResponse({"detail": "Authentication required."}, status=401)
+        payload = _parse_json_body(request)
+        if payload is None:
+            return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+        target_object_fqid = str(payload.get("object") or entry_object_fqid).strip().rstrip("/")
+
         try:
             local_author = Author.objects.get(user=request.user)
         except Author.DoesNotExist:
             return JsonResponse({"detail": "Local author profile not found."}, status=404)
-        Like.objects.filter(local_author=local_author, object_fqid=object_fqid).delete()
+        Like.objects.filter(local_author=local_author, object_fqid=target_object_fqid).delete()
         return JsonResponse({}, status=204)
 
     return HttpResponseNotAllowed(["GET", "POST", "DELETE"])
