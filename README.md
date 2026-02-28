@@ -59,3 +59,6 @@ AI-assisted areas included:
 - shared templates and docs (`templates/`, `docs/`)
 
 All AI-suggested code was reviewed and edited before submission.
+
+Members who used AI tools such as Cursor:
+- Mohammed Al Robiay
