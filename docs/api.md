@@ -196,6 +196,63 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 
 **Browser:** `/follow-requests/` shows incoming requests with Approve/Deny. POST to `/follow/{AUTHOR_ID}/` and `/unfollow/{AUTHOR_ID}/` from a profile (redirects back to that profile). Login required.
 
+### Comments (US-13)
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/comments` — list comments for one entry. Supports `page` and `size`. No auth.
+
+**POST** `/api/authors/{AUTHOR_SERIAL}/commented` — create a comment for the authenticated author. Body includes `comment`, `contentType`, and `entry` (entry FQID). Session auth required.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/commented` — list comments authored by that author. Supports `page` and `size`. No auth.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/commented/{COMMENT_SERIAL}` — return one comment object by serial. No auth.
+
+**POST** `/api/authors/{AUTHOR_SERIAL}/inbox` (type `"comment"`) — receive comment object through inbox. HTTP Basic Auth required.
+
+Example comment collection response:
+
+```json
+{
+  "type": "comments",
+  "id": "http://127.0.0.1:8000/api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/entries/1/comments",
+  "web": "http://127.0.0.1:8000/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/entries/1",
+  "page_number": 1,
+  "size": 5,
+  "count": 1,
+  "src": []
+}
+```
+
+### Likes (US-14, US-15)
+
+**POST** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — create like on the entry or a provided `object` FQID (comment like). Session auth required. Returns `201` new, `200` if already liked.
+
+**DELETE** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — remove like on the entry or provided `object` FQID. Session auth required. Returns `204`.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — list likes on one entry. Supports `page` and `size`. No auth.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/liked` — list likes authored by one author. Supports `page` and `size`. No auth.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/liked/{LIKE_SERIAL}` — return one like object by serial. No auth.
+
+**GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/comments/{COMMENT_SERIAL}/likes` — list likes on one comment. Supports `page` and `size`. No auth.
+
+**POST** `/api/authors/{AUTHOR_SERIAL}/inbox` (type `"like"` or `"Like"`) — receive like object through inbox. HTTP Basic Auth required.
+
+Example like object response:
+
+```json
+{
+  "type": "like",
+  "author": {
+    "type": "author",
+    "id": "http://127.0.0.1:8000/api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a"
+  },
+  "published": "2026-02-27T12:05:00+00:00",
+  "id": "http://127.0.0.1:8000/api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/liked/l1",
+  "object": "http://127.0.0.1:8000/api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/commented/c2"
+}
+```
+
 ## Notes
 
 - As user stories are implemented, add endpoint purpose, request fields, response fields, types, and examples.
