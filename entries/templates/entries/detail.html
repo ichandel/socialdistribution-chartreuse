@@ -1,0 +1,470 @@
+{% extends "base.html" %}
+{% load entry_extras %}
+
+{% block title %}{{ entry.title }} | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <div id="page-data"
+             data-author-fqid="{{ author_fqid }}"
+             data-entry-author-fqid="{{ entry.author.fqid }}"
+             data-entry-fqid="{{ entry_fqid }}">
+        </div>
+
+        <h2 class="page-title">{{ entry.title }}</h2>
+        <p class="entry-meta">
+            Author: {{ entry.author.display_name }} |
+            Published: {{ entry.published_at|date:"Y-m-d H:i" }}
+        </p>
+
+        {% if entry.content %}
+            <div class="entry-item" style="margin-bottom: 0.85rem;">
+                {{ entry|render_entry_content }}
+            </div>
+        {% endif %}
+        {% if entry.image %}
+            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
+        {% endif %}
+        <div class="entry-actions" style="margin-top: 0.75rem;">
+            <button type="button" id="entry-like-button" class="like-heart-button">♡ 0</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="entry-actions" style="justify-content: space-between;">
+            <h3 style="margin: 0;">Comments (<span id="comments-count">0</span>)</h3>
+        </div>
+
+        <p id="comments-error" class="danger-link" style="display: none;"></p>
+
+        <ul id="comments-list" class="clean">
+            <li id="no-comments" class="muted">No comments yet.</li>
+        </ul>
+
+        {% if user.is_authenticated and author %}
+            <form id="comment-form" style="margin-top: 1rem;">
+                {% csrf_token %}
+                <p>
+                    <label for="comment-text">Add a comment</label>
+                    <textarea
+                        id="comment-text"
+                        name="comment"
+                        placeholder="Write a witty reply..."
+                        required
+                    ></textarea>
+                </p>
+                <button type="submit">Post Comment</button>
+            </form>
+        {% else %}
+            <p class="muted" style="margin-top: 1rem;">
+                Please <a href="{% url 'login' %}">log in</a> to comment.
+            </p>
+        {% endif %}
+    </section>
+
+    <style>
+        .like-heart-button {
+            border: 0;
+            background: transparent;
+            color: #6c757d;
+            padding: 0.1rem 0.2rem;
+            font-size: 0.95rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: color 0.15s ease, transform 0.12s ease;
+        }
+
+        .like-heart-button:hover {
+            background: transparent !important;
+            color: #495057;
+        }
+
+        .like-heart-button:focus,
+        .like-heart-button:focus-visible {
+            background: transparent !important;
+            outline: none;
+            box-shadow: none;
+        }
+
+        .like-heart-button:active {
+            transform: translateY(1px);
+        }
+
+        .like-heart-button.is-liked {
+            color: #e25555;
+        }
+    </style>
+
+    <script>
+        (function () {
+            const pageData = document.getElementById("page-data");
+            const commentsList = document.getElementById("comments-list");
+            const commentsCount = document.getElementById("comments-count");
+            const noComments = document.getElementById("no-comments");
+            const commentsError = document.getElementById("comments-error");
+            const form = document.getElementById("comment-form");
+            const textArea = document.getElementById("comment-text");
+            const entryLikeButton = document.getElementById("entry-like-button");
+
+            const entryFqid = pageData ? pageData.dataset.entryFqid : "";
+            const authorFqid = pageData ? pageData.dataset.authorFqid : "";
+            const entryAuthorFqid = pageData ? pageData.dataset.entryAuthorFqid : "";
+            let entryLikesCount = 0;
+            let entryLikedByCurrentUser = false;
+
+            function getCookie(name) {
+                const cookies = document.cookie ? document.cookie.split(";") : [];
+                for (const cookie of cookies) {
+                    const trimmed = cookie.trim();
+                    if (trimmed.startsWith(name + "=")) {
+                        return decodeURIComponent(trimmed.slice(name.length + 1));
+                    }
+                }
+                return "";
+            }
+
+            function escapeHtml(value) {
+                return String(value || "")
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replaceAll('"', "&quot;")
+                    .replaceAll("'", "&#39;");
+            }
+
+            function extractAuthorId(fqid) {
+                const match = fqid.match(/\/authors\/([^/]+)/);
+                return match ? match[1] : "";
+            }
+
+            function extractEntryInfo(fqid) {
+                const match = fqid.match(/\/api\/authors\/([^/]+)\/entries\/([^/]+)/);
+                if (!match) {
+                    return { entryAuthorId: "", entryId: "" };
+                }
+                return { entryAuthorId: match[1], entryId: match[2] };
+            }
+
+            function normalizeFqid(value) {
+                return String(value || "").replace(/\/+$/, "");
+            }
+
+            function updateEntryLikeButton() {
+                if (!entryLikeButton) {
+                    return;
+                }
+                entryLikeButton.textContent = entryLikedByCurrentUser
+                    ? `♥ ${entryLikesCount}`
+                    : `♡ ${entryLikesCount}`;
+                entryLikeButton.classList.toggle("is-liked", entryLikedByCurrentUser);
+            }
+
+            function extractCommentSerial(commentFqid) {
+                const serialRaw = String(commentFqid || "").split("/commented/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function extractAuthorSerialFromApiFqid(fqid) {
+                const serialRaw = String(fqid || "").split("/api/authors/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function extractEntrySerial(entryFqidValue) {
+                const serialRaw = String(entryFqidValue || "").split("/entries/")[1] || "";
+                return serialRaw.split("/")[0];
+            }
+
+            function setCommentLikeButtonText(button, liked, count) {
+                const likeCount = Number.isFinite(count) ? count : Number(button.dataset.likeCount || "0");
+                button.textContent = liked ? `♥ ${likeCount}` : `♡ ${likeCount}`;
+                button.classList.toggle("is-liked", liked);
+            }
+
+            async function loadCommentLikeState(commentObj, button) {
+                const entryAuthorSerial = extractAuthorSerialFromApiFqid(entryAuthorFqid);
+                const entrySerial = extractEntrySerial(entryFqid);
+                const commentSerial = extractCommentSerial(commentObj.id);
+                if (!entryAuthorSerial || !entrySerial || !commentSerial) {
+                    button.dataset.likeCount = "0";
+                    setCommentLikeButtonText(button, false, 0);
+                    return;
+                }
+                try {
+                    const response = await fetch(
+                        `/api/authors/${entryAuthorSerial}/entries/${entrySerial}/comments/${commentSerial}/likes?page=1&size=50`,
+                        {
+                            method: "GET",
+                            headers: { "Accept": "application/json" },
+                        },
+                    );
+                    if (!response.ok) {
+                        setCommentLikeButtonText(button, false);
+                        return;
+                    }
+                    const data = await response.json();
+                    const likes = Array.isArray(data.src) ? data.src : [];
+                    const count = typeof data.count === "number" ? data.count : likes.length;
+                    const current = normalizeFqid(authorFqid);
+                    const liked = !!(
+                        current &&
+                        likes.some((item) => normalizeFqid(item.author && item.author.id) === current)
+                    );
+                    button.dataset.liked = liked ? "1" : "0";
+                    button.dataset.likeCount = String(count);
+                    setCommentLikeButtonText(button, liked, count);
+                } catch (_error) {
+                    button.dataset.likeCount = "0";
+                    setCommentLikeButtonText(button, false, 0);
+                }
+            }
+
+            async function toggleCommentLike(button) {
+                const commentFqid = button.dataset.commentFqid || "";
+                const likerSerial = extractAuthorSerialFromApiFqid(authorFqid);
+                const entrySerial = extractEntrySerial(entryFqid);
+                if (!authorFqid || !likerSerial) {
+                    showError("You must be logged in to like comments.");
+                    return;
+                }
+                if (!entrySerial || !commentFqid) {
+                    showError("Unable to resolve comment like URL.");
+                    return;
+                }
+                const liked = button.dataset.liked === "1";
+                const currentCount = Number(button.dataset.likeCount || "0");
+                const method = liked ? "DELETE" : "POST";
+                try {
+                    const response = await fetch(
+                        `/api/authors/${likerSerial}/entries/${entrySerial}/likes`,
+                        {
+                            method,
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json",
+                                "X-CSRFToken": getCookie("csrftoken"),
+                            },
+                            body: JSON.stringify({ object: commentFqid }),
+                        },
+                    );
+                    if (!response.ok) {
+                        throw new Error("Failed to update comment like.");
+                    }
+                    const nextLiked = !liked;
+                    const nextCount = nextLiked
+                        ? currentCount + 1
+                        : Math.max(0, currentCount - 1);
+                    button.dataset.liked = nextLiked ? "1" : "0";
+                    button.dataset.likeCount = String(nextCount);
+                    setCommentLikeButtonText(button, nextLiked, nextCount);
+                } catch (error) {
+                    showError(error.message || "Could not update comment like.");
+                }
+            }
+
+            async function loadEntryLikes() {
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId || !entryLikeButton) {
+                    return;
+                }
+                try {
+                    const response = await fetch(
+                        `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/likes?page=1&size=50`,
+                        { method: "GET", headers: { "Accept": "application/json" } },
+                    );
+                    if (!response.ok) {
+                        return;
+                    }
+                    const data = await response.json();
+                    const likes = Array.isArray(data.src) ? data.src : [];
+                    entryLikesCount = typeof data.count === "number" ? data.count : likes.length;
+                    const current = normalizeFqid(authorFqid);
+                    entryLikedByCurrentUser = !!(
+                        current &&
+                        likes.some((item) => normalizeFqid(item.author && item.author.id) === current)
+                    );
+                    updateEntryLikeButton();
+                } catch (_error) {
+                    updateEntryLikeButton();
+                }
+            }
+
+            async function toggleEntryLike() {
+                if (!authorFqid) {
+                    showError("You must be logged in to like entries.");
+                    return;
+                }
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId) {
+                    showError("Unable to resolve entry likes URL.");
+                    return;
+                }
+                try {
+                    const method = entryLikedByCurrentUser ? "DELETE" : "POST";
+                    const response = await fetch(
+                        `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/likes`,
+                        {
+                            method,
+                            headers: {
+                                "Accept": "application/json",
+                                "X-CSRFToken": getCookie("csrftoken"),
+                            },
+                        },
+                    );
+                    if (!response.ok) {
+                        throw new Error("Failed to update like.");
+                    }
+                    if (entryLikedByCurrentUser) {
+                        entryLikesCount = Math.max(0, entryLikesCount - 1);
+                        entryLikedByCurrentUser = false;
+                    } else {
+                        entryLikesCount += 1;
+                        entryLikedByCurrentUser = true;
+                    }
+                    updateEntryLikeButton();
+                } catch (error) {
+                    showError(error.message || "Could not update like.");
+                }
+            }
+
+            function showError(message) {
+                commentsError.textContent = message;
+                commentsError.style.display = "block";
+            }
+
+            function clearError() {
+                commentsError.textContent = "";
+                commentsError.style.display = "none";
+            }
+
+            function renderCommentItem(commentObj) {
+                const li = document.createElement("li");
+                li.className = "entry-item";
+                const authorName = commentObj.author && commentObj.author.displayName
+                    ? commentObj.author.displayName
+                    : "Unknown author";
+                const published = commentObj.published ? new Date(commentObj.published).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : "";
+                const text = commentObj.comment || "";
+                const commentFqid = String(commentObj.id || "");
+
+                li.innerHTML = `
+                    <p class="entry-meta" style="margin-top: 0;">
+                        <strong>${escapeHtml(authorName)}</strong> | <span class="muted">${escapeHtml(published)}</span>
+                    </p>
+                    <p style="margin: 0 0 0.5rem;">${escapeHtml(text)}</p>
+                    <div class="entry-actions" style="margin-bottom: 0;">
+                        <button type="button" class="like-heart-button comment-like-button">♡ 0</button>
+                    </div>
+                `;
+                const commentLikeButton = li.querySelector(".comment-like-button");
+                if (commentLikeButton) {
+                    commentLikeButton.dataset.commentFqid = commentFqid;
+                    commentLikeButton.dataset.liked = "0";
+                    commentLikeButton.dataset.likeCount = "0";
+                    setCommentLikeButtonText(commentLikeButton, false, 0);
+                    loadCommentLikeState(commentObj, commentLikeButton);
+                    commentLikeButton.addEventListener("click", function () {
+                        toggleCommentLike(commentLikeButton);
+                    });
+                }
+                return li;
+            }
+
+            function updateCount(count) {
+                commentsCount.textContent = String(count);
+                if (noComments) {
+                    noComments.style.display = count > 0 ? "none" : "list-item";
+                }
+            }
+
+            function prependComment(commentObj) {
+                const item = renderCommentItem(commentObj);
+                commentsList.prepend(item);
+                const current = Number(commentsCount.textContent || "0");
+                updateCount(current + 1);
+            }
+
+            async function loadComments() {
+                clearError();
+                const info = extractEntryInfo(entryFqid);
+                if (!info.entryAuthorId || !info.entryId) {
+                    showError("Unable to resolve entry comments URL.");
+                    return;
+                }
+                const url = `/api/authors/${info.entryAuthorId}/entries/${info.entryId}/comments?page=1&size=50`;
+                try {
+                    const response = await fetch(url, {
+                        method: "GET",
+                        headers: { "Accept": "application/json" },
+                    });
+                    if (!response.ok) {
+                        throw new Error("Failed to load comments.");
+                    }
+                    const data = await response.json();
+                    const items = Array.isArray(data.src) ? data.src : [];
+                    commentsList.innerHTML = "";
+                    updateCount(typeof data.count === "number" ? data.count : items.length);
+                    if (!items.length) {
+                        commentsList.appendChild(noComments);
+                        return;
+                    }
+                    items.forEach((item) => commentsList.appendChild(renderCommentItem(item)));
+                } catch (error) {
+                    showError(error.message || "Could not load comments.");
+                }
+            }
+
+            async function submitComment(event) {
+                event.preventDefault();
+                clearError();
+                if (!authorFqid) {
+                    showError("You must be logged in to comment.");
+                    return;
+                }
+                const authorId = extractAuthorId(authorFqid);
+                if (!authorId) {
+                    showError("Unable to resolve your author id.");
+                    return;
+                }
+                const text = (textArea.value || "").trim();
+                if (!text) {
+                    showError("Comment text is required.");
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/api/authors/${authorId}/commented`, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-CSRFToken": getCookie("csrftoken"),
+                        },
+                        body: JSON.stringify({
+                            comment: text,
+                            contentType: "text/plain",
+                            entry: entryFqid,
+                        }),
+                    });
+                    const data = await response.json();
+                    if (!response.ok) {
+                        throw new Error(data.detail || "Failed to post comment.");
+                    }
+                    textArea.value = "";
+                    prependComment(data);
+                } catch (error) {
+                    showError(error.message || "Could not post comment.");
+                }
+            }
+
+            loadComments();
+            loadEntryLikes();
+            if (form) {
+                form.addEventListener("submit", submitComment);
+            }
+            if (entryLikeButton) {
+                updateEntryLikeButton();
+                entryLikeButton.addEventListener("click", toggleEntryLike);
+            }
+        })();
+    </script>
+{% endblock %}

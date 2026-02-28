@@ -17,7 +17,7 @@
             <ul class="clean">
                 {% for entry in entries %}
                     <li class="entry-item">
-                        <strong>{{ entry.title }}</strong>
+                        <strong><a href="{% url 'entry-detail' entry.pk %}">{{ entry.title }}</a></strong>
                         <p class="entry-meta">{{ entry.visibility }} | {{ entry.content_type }}</p>
                         <div class="entry-actions">
                             <a href="{% url 'entry-edit' entry.id %}">Edit</a>

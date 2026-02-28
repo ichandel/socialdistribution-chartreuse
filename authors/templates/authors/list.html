@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Authors{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">Authors on this node</h2>
+        {% if authors %}
+            <ul class="author-list">
+                {% for author in authors %}
+                    <li class="author-list-item">
+                        <a href="{% url 'author-profile-page' author.id %}">
+                            {% if author.profile_image %}
+                                <img class="avatar" src="{{ author.profile_image.url }}" alt="">
+                            {% else %}
+                                <span class="avatar avatar-fallback" aria-hidden="true">{{ author.display_name|first|upper }}</span>
+                            {% endif %}
+                            {{ author.display_name }}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No authors yet.</p>
+        {% endif %}
+    </section>
+{% endblock %}

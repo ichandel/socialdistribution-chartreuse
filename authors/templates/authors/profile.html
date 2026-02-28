@@ -24,6 +24,27 @@
             </p>
         {% endif %}
 
+        {% if not can_edit and user.is_authenticated and can_follow or not can_edit and user.is_authenticated and can_unfollow or not can_edit and user.is_authenticated and request_pending %}
+            <p class="entry-meta">
+                {% if request_pending %}
+                    <span class="muted">Follow request sent.</span>
+                {% elif can_unfollow %}
+                    <form class="inline-form" method="post" action="{% url 'follow-delete' author.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="link-button">Unfollow</button>
+                    </form>
+                {% elif can_follow %}
+                    <form class="inline-form" method="post" action="{% url 'follow-create' author.id %}">
+                        {% csrf_token %}
+                        <button type="submit">Follow</button>
+                    </form>
+                {% endif %}
+                {% if is_friend %}
+                    <span class="muted"> · Friends</span>
+                {% endif %}
+            </p>
+        {% endif %}
+
         {% if author.description %}
             <p>{{ author.description }}</p>
         {% else %}

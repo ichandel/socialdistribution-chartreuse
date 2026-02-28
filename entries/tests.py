@@ -235,6 +235,44 @@ class EntryBrowserFlowTests(TestCase):
         self.assertContains(response, "<strong>bold</strong>", html=False)
         self.assertContains(response, "<em>italic</em>", html=False)
 
+    def test_anonymous_user_can_view_public_entry_by_link(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Public by link",
+            content="public content visible",
+            visibility="PUBLIC",
+        )
+
+        response = self.client.get(reverse("entry-detail", args=[entry.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "public content visible")
+
+    def test_anonymous_user_can_view_unlisted_entry_by_link(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Unlisted by link",
+            content="unlisted content visible",
+            visibility="UNLISTED",
+        )
+
+        response = self.client.get(reverse("entry-detail", args=[entry.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "unlisted content visible")
+
+    def test_anonymous_user_cannot_view_friends_only_entry(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Friends by link",
+            content="friends content hidden",
+            visibility="FRIENDS",
+        )
+
+        response = self.client.get(reverse("entry-detail", args=[entry.id]))
+
+        self.assertNotEqual(response.status_code, 200)
+
     def test_author_can_edit_own_entry(self):
         entry = Entry.objects.create(
             author=self.author,
