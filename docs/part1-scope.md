@@ -37,7 +37,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-05 | As an author, I want to be able to make my entries "public", so that everyone can see them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-06 | As an author, I want to be able to make my entries "unlisted," so that my followers see them, and anyone with the link can also see them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-07 | As an author, I want to be able to make my entries "friends-only," so that I don't have to worry about people I don't know seeing them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
-| US-08 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [ ] |  |  |
+| US-08 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [X] | Mohammed Al Robiay | dev |
 | US-09 | As an author, I want to follow local authors, so that I can see their entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [x] | Subhan Noor | feature/follow-system-us09-us35 |

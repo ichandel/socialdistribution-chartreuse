@@ -141,6 +141,12 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Supported visibilities**: `PUBLIC`, `UNLISTED`, `FRIENDS`
 - **Authentication**: Session login required
 
+- **URL**: `/entries/{ENTRY_ID}/`
+- **Method**: `GET`
+- **Purpose**: View a single entry. Public and unlisted entries are accessible to anyone with the link, including logged-out users. Friends-only entries are restricted.
+- **Authentication**: None for public and unlisted. Login required for friends-only.
+- **Status codes**: 200 success, 404 not found or access denied
+
 - **URL**: `/entries/{ENTRY_ID}/edit/`
 - **Method**: `GET`, `POST`
 - **Purpose**: Browser form to edit an existing local entry owned by the logged-in author.
