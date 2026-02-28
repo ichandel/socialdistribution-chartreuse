@@ -48,3 +48,14 @@ The authors claiming copyright, if they wish to be known, can list their names h
 * Ayub Ali
 * Subhan Noor
 * Divij Chawla
+
+## AI Assistance Disclosure
+
+I, Mohammed Al Robiay, used cursor as a development aid for brainstorming, debugging, and drafting code/templates/tests.
+
+AI-assisted areas included:
+- `authors/`
+- `entries/`
+- shared templates and docs (`templates/`, `docs/`)
+
+All AI-suggested code was reviewed and edited before submission.
