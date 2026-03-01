@@ -457,3 +457,76 @@ class EntryBrowserFlowTests(TestCase):
         self.assertFalse(bool(entry.image))
         self.assertEqual(entry.content_type, "text/markdown")
         self.assertEqual(entry.content, "**hello**")
+
+
+class FriendsOnlyEntryAccessTests(TestCase):
+    """US-29: only friends can view friends-only entries via direct link; this does not cover the stream page, since that is part of US-31."""
+
+    def setUp(self):
+        from follows.models import FollowRequest
+
+        self.owner_user = get_user_model().objects.create_user(
+            username="owner_user", password="p1"
+        )
+        self.owner = Author.objects.get(user=self.owner_user)
+        self.owner.host = "http://127.0.0.1:8000/"
+        self.owner.save()
+
+        self.friend_user = get_user_model().objects.create_user(
+            username="friend_user", password="p2"
+        )
+        self.friend = Author.objects.get(user=self.friend_user)
+        self.friend.host = "http://127.0.0.1:8000/"
+        self.friend.save()
+
+        self.stranger_user = get_user_model().objects.create_user(  # non-friend user
+            username="stranger_user", password="p3"
+        )
+        self.stranger = Author.objects.get(user=self.stranger_user)
+        self.stranger.host = "http://127.0.0.1:8000/"
+        self.stranger.save()
+
+        # Make owner and friend mutual (friends)
+        FollowRequest.objects.create(
+            actor=self.owner, object=self.friend, status=FollowRequest.STATUS_APPROVED
+        )
+        FollowRequest.objects.create(
+            actor=self.friend, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+
+        self.entry = Entry.objects.create(
+            author=self.owner,
+            title="Friends Only Entry",
+            content="content for my friends",
+            visibility="FRIENDS",
+        )
+
+    def test_owner_can_view_own_friends_only_entry(self):
+        self.client.login(username="owner_user", password="p1")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "content for my friends")
+
+    def test_friend_can_view_friends_only_entry(self):
+        self.client.login(username="friend_user", password="p2")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "content for my friends")
+
+    def test_stranger_can_not_view_friends_only_entry(self):
+        self.client.login(username="stranger_user", password="p3")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_anonymous_user_can_not_view_friends_only_entry(self):  # all users should be logged in, but just in case
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_follower_can_not_view_friends_only_entry(self):
+        from follows.models import FollowRequest
+        FollowRequest.objects.create(
+            actor=self.stranger, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+        self.client.login(username="stranger_user", password="p3")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)
