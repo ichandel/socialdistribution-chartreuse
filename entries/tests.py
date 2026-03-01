@@ -461,7 +461,7 @@ class EntryBrowserFlowTests(TestCase):
 
 
 class FriendsOnlyEntryAccessTests(TestCase):
-    """US-29: only friends can view friends-only entries via direct link, does not cover stream page as that is a part of US-31"""
+    """US-29: only friends can view friends-only entries via direct link; this does not cover the stream page, since that is part of US-31."""
 
     def setUp(self):
         from follows.models import FollowRequest
