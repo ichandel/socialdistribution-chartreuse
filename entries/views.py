@@ -3,6 +3,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
+from follows.models import FollowRequest
 
 from .forms import EntryForm
 from .models import Entry
@@ -127,11 +128,16 @@ def stream_page(request):
         is_deleted=False,
     )
     own_entries = Entry.objects.none()
+    unlisted_entries_from_followed = Entry.objects.none()
     if author:
         own_entries = Entry.objects.filter(author=author, is_deleted=False)
+        
+        # include unlisted entries from authors this author follows, follow must be approved
+        followed_ids = FollowRequest.objects.filter(actor=author, status=FollowRequest.STATUS_APPROVED,).values_list("object_id", flat=True)  # used "object_id" to refer to the database id that Django stores of the "object" foreign key
+        unlisted_entries_from_followed = Entry.objects.filter(visibility="UNLISTED", author_id__in=followed_ids, is_deleted=False,)  # use author_id to get database id itself and then __in to check if author_id is present in followed_ids
 
     entries = (
-        (public_entries | own_entries)
+        (public_entries | own_entries | unlisted_entries_from_followed)
         .select_related("author")
         .distinct()
         .order_by("-published_at", "-created_at")
