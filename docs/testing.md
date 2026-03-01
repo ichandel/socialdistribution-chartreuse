@@ -40,6 +40,11 @@ From repository root:
   - includes public entries + logged-in author's own entries
   - excludes non-public entries from other authors
   - sorts entries newest first
+- **US-30 (only followers can see unlisted entries):**
+  - follower sees UNLISTED entries from authors they follow (follow has been approved)
+  - non-follower does not see UNLISTED entries
+  - pending follow does not unlock UNLISTED entries
+  - follower still sees PUBLIC entries from followed authors
 - Follow system (`follows` app, US-09–12, 34–35): FollowRequest model and `are_friends` (mutual approved = friends, unfollow breaks it). API tests for followers/following lists (paginated), POST follow (new vs already following vs self-follow), DELETE unfollow, GET follow-requests, PUT approve/deny. Web: follow-requests page (login required, approve/deny works), profile Follow/Unfollow/“request sent” and form POSTs.
 - **US-29 (friends-only entry visibility):**
   - owner can view their own friends-only entry by direct link
