@@ -58,8 +58,8 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-26 | As an author, I should be able to browse the public entries of everyone, so that I can see what's going on beyond authors I follow. | [x] | Mohammed Al Robiay | dev |
 | US-27 | As an author, other authors cannot modify my entries, so that I don't get impersonated. | [ ] |  |  |
 | US-28 | As an author, entries I create should always be visible to me until they are deleted, so I can find them to edit them or review them or get the link or whatever I want to do with them. | [x] | Mohammed Al Robiay | dev |
-| US-29 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [ ] |  |  |
-| US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [X] | Ishaan Chandel | feature/us30-follower-stream |
+| US-29 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [X] | Ishaan Chandel | dev |
+| US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [X] | Ishaan Chandel | dev |
 | US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [ ] |  |  |
 | US-32 | As an author, I want everyone to see my public entries in their stream. | [x] | Mohammed Al Robiay | dev |
 | US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself. | [ ] |  |  |

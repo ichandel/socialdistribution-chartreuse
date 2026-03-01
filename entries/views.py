@@ -3,7 +3,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
-from follows.models import FollowRequest
+from follows.models import FollowRequest, are_friends
 
 from .forms import EntryForm
 from .models import Entry
@@ -28,7 +28,7 @@ def _can_view_entry(request, entry, author):
     if entry.visibility in {"PUBLIC", "UNLISTED"}:
         return True
     if entry.visibility == "FRIENDS":
-        return bool(author and entry.author_id == author.id)
+        return bool(author and (entry.author_id == author.id or are_friends(author, entry.author)))
     return False
 
 

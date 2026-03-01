@@ -46,3 +46,9 @@ From repository root:
   - pending follow does not unlock UNLISTED entries
   - follower still sees PUBLIC entries from followed authors
 - Follow system (`follows` app, US-09–12, 34–35): FollowRequest model and `are_friends` (mutual approved = friends, unfollow breaks it). API tests for followers/following lists (paginated), POST follow (new vs already following vs self-follow), DELETE unfollow, GET follow-requests, PUT approve/deny. Web: follow-requests page (login required, approve/deny works), profile Follow/Unfollow/“request sent” and form POSTs.
+- **US-29 (friends-only entry visibility):**
+  - owner can view their own friends-only entry by direct link
+  - mutual follower (friend) can view friends-only entry by direct link
+  - non-friend logged-in author gets 404 on friends-only entry
+  - unreciprocated follower can not see friend-only entry 
+  - anonymous user gets 404 on friends-only entry
