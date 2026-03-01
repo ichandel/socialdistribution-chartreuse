@@ -167,6 +167,7 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Behavior**:
   - includes local public entries
   - includes the logged-in author's own non-deleted entries
+  - includes unlisted entries from authors the logged-in author follows - (US-30)
   - sorted newest first
 - **Authentication**: Session login required
 
