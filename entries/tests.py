@@ -459,7 +459,6 @@ class EntryBrowserFlowTests(TestCase):
         self.assertEqual(entry.content, "**hello**")
 
 
-
 class FriendsOnlyEntryAccessTests(TestCase):
     """US-29: only friends can view friends-only entries via direct link; this does not cover the stream page, since that is part of US-31."""
 
