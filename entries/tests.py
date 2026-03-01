@@ -519,7 +519,7 @@ class FriendsOnlyEntryAccessTests(TestCase):
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
 
-    def test_anonymous_user_can_not_view_friends_only_entry(self):
+    def test_anonymous_user_can_not_view_friends_only_entry(self):  # all users should be logged in, but just in case
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
 
