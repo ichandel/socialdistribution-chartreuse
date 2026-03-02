@@ -109,7 +109,7 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 
 - **URL**: `/authors/{AUTHOR_ID}/`
 - **Method**: `GET`
-- **Purpose**: Stable browser-facing profile page URL for an author.
+- **Purpose**: Stable browser-facing profile page URL for an author. Displays the author's details and their calculated Network.
 - **Authentication**: None (current baseline behavior)
 
 - **URL**: `/profile/`
@@ -143,7 +143,7 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 
 - **URL**: `/entries/{ENTRY_ID}/`
 - **Method**: `GET`
-- **Purpose**: View a single entry. Public and unlisted entries are accessible to anyone with the link, including logged-out users. Friends-only entries are restricted.
+- **Purpose**: View a single entry. Public and unlisted entries are accessible to anyone with the link, including logged-out users. Friends-only entries are restricted to the entry owner and mutual followers (friends).
 - **Authentication**: None for public and unlisted. Login required for friends-only.
 - **Status codes**: 200 success, 404 not found or access denied
 
@@ -167,6 +167,8 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Behavior**:
   - includes local public entries
   - includes the logged-in author's own non-deleted entries
+  - includes UNLISTED entries from authors the logged-in user is following
+  - includes FRIENDS-only entries from the logged-in user's mutual friends
   - sorted newest first
 - **Authentication**: Session login required
 
