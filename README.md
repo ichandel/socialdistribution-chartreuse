@@ -75,3 +75,4 @@ Members who used AI tools such as Cursor, ChatGPT, Claude etc.:
 - Mohammed Al Robiay
 - Ishaan Chandel
 - Ayub Ali
+- Subhan Noor
