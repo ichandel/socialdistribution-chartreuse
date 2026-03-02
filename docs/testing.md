@@ -28,6 +28,7 @@ From repository root:
   - `/profile/` redirects to the user's author page
   - `/profile/edit/` requires login
   - logged-in author can edit name, description, GitHub, and upload/replace profile image
+  
 - Browser entry management:
   - login required for `/entries/` and `/entries/new/`
   - logged-in author can create an entry from browser form
@@ -35,9 +36,55 @@ From repository root:
   - `/entries/` lists only the logged-in author's entries
   - logged-in author can edit only their own entries
   - logged-in author can soft-delete only their own entries
+  
 - Browser stream page:
   - login required for `/stream/`
   - includes public entries + logged-in author's own entries
   - excludes non-public entries from other authors
   - sorts entries newest first
+  
+- **US-30 (only followers can see unlisted entries):**
+  - follower sees UNLISTED entries from authors they follow (follow has been approved)
+  - non-follower does not see UNLISTED entries
+  - pending follow does not unlock UNLISTED entries
+  - follower still sees PUBLIC entries from followed authors
+  
 - Follow system (`follows` app, US-09–12, 34–35): FollowRequest model and `are_friends` (mutual approved = friends, unfollow breaks it). API tests for followers/following lists (paginated), POST follow (new vs already following vs self-follow), DELETE unfollow, GET follow-requests, PUT approve/deny. Web: follow-requests page (login required, approve/deny works), profile Follow/Unfollow/“request sent” and form POSTs.
+
+- **US-29 (friends-only entry visibility):**
+  - owner can view their own friends-only entry by direct link
+  - mutual follower (friend) can view friends-only entry by direct link
+  - non-friend logged-in author gets 404 on friends-only entry
+  - unreciprocated follower can not see friend-only entry 
+  - anonymous user gets 404 on friends-only entry
+
+- **US-13 (comments on entries):**
+  - authenticated author can post a comment to an entry (`POST /api/authors/{author_id}/commented`)
+  - posted comment is persisted and returns `201` with a full URL FQID (`/commented/{serial}`)
+  - unauthenticated comment attempt is rejected (`401/403`)
+  - comments collection endpoints return correct JSON shape:
+    - per-entry comments (`GET /api/authors/{author_id}/entries/{entry_id}/comments`)
+    - per-author commented history (`GET /api/authors/{author_id}/commented`)
+  - comments support pagination (`page` and `size`)
+  - single comment retrieval works (`GET /api/authors/{author_id}/commented/{comment_serial}`)
+  - inbox accepts remote comment payloads via Basic auth (`POST /api/authors/{author_id}/inbox`)
+  
+- **US-14 (likes on entries):**
+  - authenticated author can like an entry (`POST /api/authors/{author_id}/entries/{entry_id}/likes`)
+  - duplicate like by same author/object does not create a second row (idempotent behavior)
+  - author can unlike an entry (`DELETE /api/authors/{author_id}/entries/{entry_id}/likes`)
+  - unauthenticated like attempt is rejected (`401/403`)
+  - likes collection endpoints return correct JSON shape:
+    - per-entry likes (`GET /api/authors/{author_id}/entries/{entry_id}/likes`)
+    - per-author liked history (`GET /api/authors/{author_id}/liked`)
+  - single like retrieval works (`GET /api/authors/{author_id}/liked/{like_serial}`)
+  - like IDs are returned as full URL FQIDs (`/liked/{serial}`)
+  - inbox accepts remote like payloads via Basic auth (`POST /api/authors/{author_id}/inbox`)
+  
+- **US-15 (likes on comments):**
+  - authenticated author can like a comment by sending `object=<comment_fqid>` to entry likes endpoint
+  - duplicate comment-like by same author/object is idempotent (single stored like)
+  - comment likes endpoint returns correct JSON shape (`GET /api/authors/{author_id}/entries/{entry_id}/comments/{comment_serial}/likes`)
+  - comment-like `object` field is stored/returned as full comment FQID (`/commented/{serial}`)
+  - inbox accepts remote likes that target comment FQIDs via Basic auth
+

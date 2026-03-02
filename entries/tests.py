@@ -500,3 +500,155 @@ class UserStory31StreamVisibilityTests(TestCase):
         self.assertContains(response, "Public Post")
         self.assertContains(response, "Unlisted Post")
         self.assertContains(response, "Friends Post")
+        
+class StreamFollowerVisibilityTests(TestCase):
+    """
+    User Story 30: followers can see UNLISTED entries from authors they follow.
+    I, Ishaan Chandel, partially used ChatGPT to deduce how to structure these tests and any test cases I may have missed.
+    ChatGPT 5.2, "What test cases do I need to test for a post that should only be visible by a user's followers?" "What are Django TestCase Models and how do I use them?", Feb 28, 2026
+    """
+
+    def setUp(self):
+        self.viewer_user = get_user_model().objects.create_user(
+            username="stream_viewer", password="p"
+        )
+        self.viewer = Author.objects.get(user=self.viewer_user)
+        self.viewer.host = "http://127.0.0.1:8000/"
+        self.viewer.save()
+
+        self.poster_user = get_user_model().objects.create_user(
+            username="stream_poster", password="p"
+        )
+        self.poster = Author.objects.get(user=self.poster_user)
+        self.poster.host = "http://127.0.0.1:8000/"
+        self.poster.save()
+
+    def _approve_follow(self, actor, object):
+        from follows.models import FollowRequest
+        FollowRequest.objects.create(
+            actor=actor, object=object, status=FollowRequest.STATUS_APPROVED
+        )
+
+    def test_follower_sees_unlisted_entry_from_followed_author(self):
+        self._approve_follow(self.viewer, self.poster)
+        Entry.objects.create(
+            author=self.poster,
+            title="Unlisted Post by Someone I Follow",
+            content="you should see this",
+            visibility="UNLISTED",
+        )
+        self.client.login(username="stream_viewer", password="p")
+        response = self.client.get(reverse("stream-page"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Unlisted Post by Someone I Follow")
+
+    def test_non_follower_does_not_see_unlisted_entry(self):
+        Entry.objects.create(
+            author=self.poster,
+            title="Unlisted Post by Someone I Do Not Follow",
+            content="you should not see this",
+            visibility="UNLISTED",
+        )
+        self.client.login(username="stream_viewer", password="p")
+        response = self.client.get(reverse("stream-page"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Unlisted Post by Someone I Do Not Follow")
+
+    def test_pending_follow_does_not_unlock_unlisted_entry(self):
+        from follows.models import FollowRequest
+        FollowRequest.objects.create(
+            actor=self.viewer, object=self.poster, status=FollowRequest.STATUS_PENDING
+        )
+        Entry.objects.create(
+            author=self.poster,
+            title="Unlisted Post Waiting on Follow Approval",
+            content="you should still not see this",
+            visibility="UNLISTED",
+        )
+        self.client.login(username="stream_viewer", password="p")
+        response = self.client.get(reverse("stream-page"))
+        self.assertNotContains(response, "Unlisted Post Waiting on Follow Approval")
+
+    def test_follower_still_sees_public_entry_from_followed_author(self):
+        self._approve_follow(self.viewer, self.poster)
+        Entry.objects.create(
+            author=self.poster,
+            title="Public Post From Someone I Follow",
+            content="you should see this",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="stream_viewer", password="p")
+        response = self.client.get(reverse("stream-page"))
+        self.assertContains(response, "Public Post From Someone I Follow")
+
+class FriendsOnlyEntryAccessTests(TestCase):
+    """US-29: only friends can view friends-only entries via direct link; this does not cover the stream page, since that is part of US-31."""
+
+    def setUp(self):
+        from follows.models import FollowRequest
+
+        self.owner_user = get_user_model().objects.create_user(
+            username="owner_user", password="p1"
+        )
+        self.owner = Author.objects.get(user=self.owner_user)
+        self.owner.host = "http://127.0.0.1:8000/"
+        self.owner.save()
+
+        self.friend_user = get_user_model().objects.create_user(
+            username="friend_user", password="p2"
+        )
+        self.friend = Author.objects.get(user=self.friend_user)
+        self.friend.host = "http://127.0.0.1:8000/"
+        self.friend.save()
+
+        self.stranger_user = get_user_model().objects.create_user(  # non-friend user
+            username="stranger_user", password="p3"
+        )
+        self.stranger = Author.objects.get(user=self.stranger_user)
+        self.stranger.host = "http://127.0.0.1:8000/"
+        self.stranger.save()
+
+        # Make owner and friend mutual (friends)
+        FollowRequest.objects.create(
+            actor=self.owner, object=self.friend, status=FollowRequest.STATUS_APPROVED
+        )
+        FollowRequest.objects.create(
+            actor=self.friend, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+
+        self.entry = Entry.objects.create(
+            author=self.owner,
+            title="Friends Only Entry",
+            content="content for my friends",
+            visibility="FRIENDS",
+        )
+
+    def test_owner_can_view_own_friends_only_entry(self):
+        self.client.login(username="owner_user", password="p1")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "content for my friends")
+
+    def test_friend_can_view_friends_only_entry(self):
+        self.client.login(username="friend_user", password="p2")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "content for my friends")
+
+    def test_stranger_can_not_view_friends_only_entry(self):
+        self.client.login(username="stranger_user", password="p3")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_anonymous_user_can_not_view_friends_only_entry(self):  # all users should be logged in, but just in case
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_follower_can_not_view_friends_only_entry(self):
+        from follows.models import FollowRequest
+        FollowRequest.objects.create(
+            actor=self.stranger, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+        self.client.login(username="stranger_user", password="p3")
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 404)

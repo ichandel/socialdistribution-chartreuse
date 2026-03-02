@@ -42,11 +42,11 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-10 | As an author, I want to know if I have "follow requests," so I can approve them. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-11 | As an author, I want to be able to approve or deny other authors following me, so that I don't get followed by people I don't like. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-12 | As an author, I want to unfollow authors I am following, so that I don't have to see their entries anymore. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
-| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [X] | Ayub Ali | feature/comments-likes |
-| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [X] | Ayub Ali | feature/comments-likes |
-| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [X] | Ayub Ali | feature/comments-likes |
+| US-13 | As an author, I want to comment on entries that I can access, so I can make a witty reply. | [x] | Ayub Ali | feature/comments-likes |
+| US-14 | As an author, I want to like entries that I can access, so I can show my appreciation. | [x] | Ayub Ali | feature/comments-likes |
+| US-15 | As an author, I want to like comments that I can access, so I can show my appreciation. | [x] | Ayub Ali | feature/comments-likes |
 | US-16 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [x] | Subhan Noor |  |
-| US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [ ] |  |  |
+| US-17 | As an author, I want a public page with my profile information, so that I can link people to it. | [x] | Mohammed Al Robiay | dev |
 | US-18 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
 | US-19 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | dev |
 | US-20 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [x] | Mohammed Al Robiay | dev |
@@ -56,11 +56,11 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-24 | As an author, I want my stream page to show me the most recent version of an entry if it has been edited. | [x] | Mohammed Al Robiay | dev |
 | US-25 | As an author, I want my stream page to not show me entries that have been deleted. | [x] | Mohammed Al Robiay | dev |
 | US-26 | As an author, I should be able to browse the public entries of everyone, so that I can see what's going on beyond authors I follow. | [x] | Mohammed Al Robiay | dev |
-| US-27 | As an author, other authors cannot modify my entries, so that I don't get impersonated. | [ ] |  |  |
+| US-27 | As an author, other authors cannot modify my entries, so that I don't get impersonated. | [x] | Mohammed Al Robiay | dev |
 | US-28 | As an author, entries I create should always be visible to me until they are deleted, so I can find them to edit them or review them or get the link or whatever I want to do with them. | [x] | Mohammed Al Robiay | dev |
-| US-29 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [ ] |  |  |
-| US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [ ] |  |  |
-| US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [ Divij Chawla] |  |  |
+| US-29 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [x] | Ishaan Chandel | dev |
+| US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [x] | Ishaan Chandel | dev |
+| US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [Divij Chawla] |  |  |
 | US-32 | As an author, I want everyone to see my public entries in their stream. | [x] | Mohammed Al Robiay | dev |
 | US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself. | [Divij Chawla] |  |  |
 | US-34 | As an author, if I am following another author, and they are following me (only after both follow requests are approved), I want us to be considered friends, so that they can see my friends-only entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
