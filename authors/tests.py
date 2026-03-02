@@ -8,6 +8,8 @@ from django.urls import reverse
 
 from .models import Author
 
+from follows.models import FollowRequest
+
 
 class HealthcheckTests(TestCase):
     def test_healthcheck_returns_ok(self):
@@ -261,3 +263,39 @@ class RegistrationViewTests(TestCase):
         self.assertTrue(get_user_model().objects.filter(username="newuser").exists())
         user = get_user_model().objects.get(username="newuser")
         self.assertTrue(Author.objects.filter(user=user).exists())
+
+class UserStory33NetworkTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user_main = User.objects.create_user(username="main_author", password="password123")
+        self.author_main = Author.objects.get(user=self.user_main)
+
+        self.author_follower = Author.objects.get(user=User.objects.create_user(username="pure_follower", password="password123"))
+        self.author_following = Author.objects.get(user=User.objects.create_user(username="pure_following", password="password123"))
+        self.author_friend = Author.objects.get(user=User.objects.create_user(username="mutual_friend", password="password123"))
+
+        FollowRequest.objects.create(actor=self.author_follower, object=self.author_main, status=FollowRequest.STATUS_APPROVED)
+        FollowRequest.objects.create(actor=self.author_main, object=self.author_following, status=FollowRequest.STATUS_APPROVED)
+        FollowRequest.objects.create(actor=self.author_friend, object=self.author_main, status=FollowRequest.STATUS_APPROVED)
+        FollowRequest.objects.create(actor=self.author_main, object=self.author_friend, status=FollowRequest.STATUS_APPROVED)
+
+    def test_profile_network_context_variables(self):
+        """Tests US-33: Node knows followers, following, and friends without overlap."""
+        response = self.client.get(reverse("author-profile-page", args=[self.author_main.id]))
+        self.assertEqual(response.status_code, 200)
+
+        followers_list = response.context["followers"]
+        following_list = response.context["following"]
+        friends_list = response.context["friends"]
+
+        self.assertIn(self.author_follower, followers_list)
+        self.assertNotIn(self.author_friend, followers_list)
+
+        self.assertIn(self.author_following, following_list)
+        self.assertNotIn(self.author_friend, following_list)
+
+        self.assertIn(self.author_friend, friends_list)
+        
+        self.assertEqual(len(friends_list), 1)
+        self.assertEqual(len(followers_list), 1)
+        self.assertEqual(len(following_list), 1)

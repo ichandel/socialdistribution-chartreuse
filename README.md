@@ -60,6 +60,9 @@ AI-assisted areas included:
 
 All AI-suggested code was reviewed and edited before submission.
 
+Members who used AI tools such as Cursor, ChatGPT, etc.:
+- Mohammed Al Robiay
+- Ishaan Chandel
 I, Ayub Ali, used Cursor and Claude Sonnet 4.6 as development aids for brainstorming, drafting code/templates test and debugging.
 
 AI-assisted areas included:

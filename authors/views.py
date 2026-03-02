@@ -80,11 +80,13 @@ def author_profile_page(request, author_id):
     if request.user.is_authenticated:
         current_author = Author.objects.filter(user=request.user).first()
     is_own_profile = current_author and current_author.id == author.id
+    
     sent_fr = None
     if current_author and not is_own_profile:
         sent_fr = FollowRequest.objects.filter(
             actor=current_author, object=author
         ).first()
+        
     can_follow = (
         not is_own_profile
         and current_author
@@ -97,6 +99,26 @@ def author_profile_page(request, author_id):
         if current_author and not is_own_profile
         else False
     )
+
+    followers_qs = FollowRequest.objects.filter(
+        object=author, status=FollowRequest.STATUS_APPROVED
+    ).select_related("actor")
+    all_followers = [fr.actor for fr in followers_qs]
+
+    
+    following_qs = FollowRequest.objects.filter(
+        actor=author, status=FollowRequest.STATUS_APPROVED
+    ).select_related("object")
+    all_following = [fr.object for fr in following_qs]
+
+    follower_ids = {f.id for f in all_followers}
+    following_ids = {f.id for f in all_following}
+    friend_ids = follower_ids.intersection(following_ids)
+
+    friends_list = [f for f in all_followers if f.id in friend_ids]
+    pure_followers = [f for f in all_followers if f.id not in friend_ids]
+    pure_following = [f for f in all_following if f.id not in friend_ids]
+
     return render(
         request,
         "authors/profile.html",
@@ -107,6 +129,9 @@ def author_profile_page(request, author_id):
             "can_unfollow": can_unfollow,
             "request_pending": request_pending,
             "is_friend": is_friend,
+            "friends": friends_list,
+            "followers": pure_followers,
+            "following": pure_following,
         },
     )
 

@@ -5,6 +5,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from authors.models import Author
 from follows.models import FollowRequest, are_friends
 
+from follows.models import FollowRequest, are_friends
+
 from .forms import EntryForm
 from .models import Entry
 
@@ -127,17 +129,40 @@ def stream_page(request):
         visibility="PUBLIC",
         is_deleted=False,
     )
+
     own_entries = Entry.objects.none()
-    unlisted_entries_from_followed = Entry.objects.none()
+    following_entries = Entry.objects.none()
+    friends_entries = Entry.objects.none()
+
     if author:
         own_entries = Entry.objects.filter(author=author, is_deleted=False)
         
-        # include unlisted entries from authors this author follows, follow must be approved
-        followed_ids = FollowRequest.objects.filter(actor=author, status=FollowRequest.STATUS_APPROVED,).values_list("object_id", flat=True)  # used "object_id" to refer to the database id that Django stores of the "object" foreign key
-        unlisted_entries_from_followed = Entry.objects.filter(visibility="UNLISTED", author_id__in=followed_ids, is_deleted=False,)  # use author_id to get database id itself and then __in to check if author_id is present in followed_ids
+        following_ids = FollowRequest.objects.filter(
+            actor=author, 
+            status=FollowRequest.STATUS_APPROVED
+        ).values_list('object_id', flat=True)
+        
+        follower_ids = FollowRequest.objects.filter(
+            object=author, 
+            status=FollowRequest.STATUS_APPROVED
+        ).values_list('actor_id', flat=True)
+        
+        friends_ids = set(following_ids).intersection(set(follower_ids))
+        
+        following_entries = Entry.objects.filter(
+            author_id__in=following_ids,
+            visibility="UNLISTED",
+            is_deleted=False
+        )
+        
+        friends_entries = Entry.objects.filter(
+            author_id__in=friends_ids,
+            visibility="FRIENDS",
+            is_deleted=False
+        )
 
     entries = (
-        (public_entries | own_entries | unlisted_entries_from_followed)
+        (public_entries | own_entries | following_entries | friends_entries)
         .select_related("author")
         .distinct()
         .order_by("-published_at", "-created_at")
