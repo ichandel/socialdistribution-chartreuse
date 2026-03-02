@@ -60,5 +60,6 @@ AI-assisted areas included:
 
 All AI-suggested code was reviewed and edited before submission.
 
-Members who used AI tools such as Cursor:
+Members who used AI tools such as Cursor, ChatGPT, etc.:
 - Mohammed Al Robiay
+- Ishaan Chandel
