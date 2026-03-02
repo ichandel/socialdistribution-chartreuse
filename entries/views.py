@@ -4,6 +4,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
 
+from follows.models import FollowRequest, are_friends
+
 from .forms import EntryForm
 from .models import Entry
 
@@ -24,6 +26,8 @@ def _get_owned_entry(author, entry_id):
 def _can_view_entry(request, entry, author):
     if entry.is_deleted:
         return False
+    if author and entry.author_id == author.id:
+        return True
     if entry.visibility in {"PUBLIC", "UNLISTED"}:
         return True
     if entry.visibility == "FRIENDS":
@@ -126,12 +130,40 @@ def stream_page(request):
         visibility="PUBLIC",
         is_deleted=False,
     )
+
     own_entries = Entry.objects.none()
+    following_entries = Entry.objects.none()
+    friends_entries = Entry.objects.none()
+
     if author:
         own_entries = Entry.objects.filter(author=author, is_deleted=False)
+        
+        following_ids = FollowRequest.objects.filter(
+            actor=author, 
+            status=FollowRequest.STATUS_APPROVED
+        ).values_list('object_id', flat=True)
+        
+        follower_ids = FollowRequest.objects.filter(
+            object=author, 
+            status=FollowRequest.STATUS_APPROVED
+        ).values_list('actor_id', flat=True)
+        
+        friends_ids = set(following_ids).intersection(set(follower_ids))
+        
+        following_entries = Entry.objects.filter(
+            author_id__in=following_ids,
+            visibility="UNLISTED",
+            is_deleted=False
+        )
+        
+        friends_entries = Entry.objects.filter(
+            author_id__in=friends_ids,
+            visibility="FRIENDS",
+            is_deleted=False
+        )
 
     entries = (
-        (public_entries | own_entries)
+        (public_entries | own_entries | following_entries | friends_entries)
         .select_related("author")
         .distinct()
         .order_by("-published_at", "-created_at")

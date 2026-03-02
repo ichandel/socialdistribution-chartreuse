@@ -51,4 +51,56 @@
             <p class="muted">No profile description yet.</p>
         {% endif %}
     </section>
+
+    <hr style="margin: 2rem 0;">
+    <h3>Network</h3>
+    <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+        
+        <div style="flex: 1; min-width: 200px;">
+            <h4>Friends ({{ friends|length }})</h4>
+            <ul style="list-style-type: none; padding-left: 0;">
+            {% for friend in friends %}
+                <li style="margin-bottom: 0.5rem;">
+                    <a href="{% url 'author-profile-page' friend.id %}" style="text-decoration: none;">
+                        <strong>{{ friend.display_name }}</strong>
+                    </a>
+                </li>
+            {% empty %}
+                <li class="muted">No friends yet.</li>
+            {% endfor %}
+            </ul>
+        </div>
+
+        <div style="flex: 1; min-width: 200px;">
+            <h4>Following ({{ following|length }})</h4>
+            <ul style="list-style-type: none; padding-left: 0;">
+            {% for f in following %}
+                <li style="margin-bottom: 0.5rem;">
+                    <a href="{% url 'author-profile-page' f.id %}" style="text-decoration: none;">
+                        {{ f.display_name }}
+                    </a>
+                </li>
+            {% empty %}
+                <li class="muted">Not following anyone.</li>
+            {% endfor %}
+            </ul>
+        </div>
+
+        <div style="flex: 1; min-width: 200px;">
+            <h4>Followers ({{ followers|length }})</h4>
+            <ul style="list-style-type: none; padding-left: 0;">
+            {% for f in followers %}
+                <li style="margin-bottom: 0.5rem;">
+                    <a href="{% url 'author-profile-page' f.id %}" style="text-decoration: none;">
+                        {{ f.display_name }}
+                    </a>
+                </li>
+            {% empty %}
+                <li class="muted">No followers yet.</li>
+            {% endfor %}
+            </ul>
+        </div>
+
+    </div>
+
 {% endblock %}

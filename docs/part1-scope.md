@@ -60,9 +60,9 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-28 | As an author, entries I create should always be visible to me until they are deleted, so I can find them to edit them or review them or get the link or whatever I want to do with them. | [x] | Mohammed Al Robiay | dev |
 | US-29 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [ ] |  |  |
 | US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [ ] |  |  |
-| US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [ ] |  |  |
+| US-31 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [ Divij Chawla] |  |  |
 | US-32 | As an author, I want everyone to see my public entries in their stream. | [x] | Mohammed Al Robiay | dev |
-| US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself. | [ ] |  |  |
+| US-33 | As an author, my node will know about my followers, who I am following, and my friends, so that I don't have to keep track of it myself. | [Divij Chawla] |  |  |
 | US-34 | As an author, if I am following another author, and they are following me (only after both follow requests are approved), I want us to be considered friends, so that they can see my friends-only entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 | US-35 | As an author, I want to unfriend other authors by unfollowing them, so that they can no longer see my friends-only entries. | [x] | Subhan Noor | feature/follow-system-us09-us35 |
 

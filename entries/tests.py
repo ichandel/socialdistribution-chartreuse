@@ -11,6 +11,8 @@ from authors.models import Author
 
 from .models import Entry
 
+from follows.models import FollowRequest
+
 
 class EntryBrowserFlowTests(TestCase):
     def setUp(self):
@@ -457,3 +459,44 @@ class EntryBrowserFlowTests(TestCase):
         self.assertFalse(bool(entry.image))
         self.assertEqual(entry.content_type, "text/markdown")
         self.assertEqual(entry.content, "**hello**")
+
+class UserStory31StreamVisibilityTests(TestCase):
+    def setUp(self):
+        self.user_a = get_user_model().objects.create_user(username="authorA", password="password123")
+        self.author_a = Author.objects.get(user=self.user_a)
+
+        self.user_b = get_user_model().objects.create_user(username="authorB", password="password123")
+        self.author_b = Author.objects.get(user=self.user_b)
+
+        self.public_entry = Entry.objects.create(author=self.author_a, title="Public Post", visibility="PUBLIC")
+        self.unlisted_entry = Entry.objects.create(author=self.author_a, title="Unlisted Post", visibility="UNLISTED")
+        self.friends_entry = Entry.objects.create(author=self.author_a, title="Friends Post", visibility="FRIENDS")
+
+    def test_stream_no_relationship_sees_only_public(self):
+        self.client.login(username="authorB", password="password123")
+        response = self.client.get(reverse("stream-page"))
+        
+        self.assertContains(response, "Public Post")
+        self.assertNotContains(response, "Unlisted Post")
+        self.assertNotContains(response, "Friends Post")
+
+    def test_stream_follower_sees_unlisted_and_public(self):
+        FollowRequest.objects.create(actor=self.author_b, object=self.author_a, status=FollowRequest.STATUS_APPROVED)
+
+        self.client.login(username="authorB", password="password123")
+        response = self.client.get(reverse("stream-page"))
+        
+        self.assertContains(response, "Public Post")
+        self.assertContains(response, "Unlisted Post")
+        self.assertNotContains(response, "Friends Post")
+
+    def test_stream_mutual_friends_see_all(self):
+        FollowRequest.objects.create(actor=self.author_b, object=self.author_a, status=FollowRequest.STATUS_APPROVED)
+        FollowRequest.objects.create(actor=self.author_a, object=self.author_b, status=FollowRequest.STATUS_APPROVED)
+
+        self.client.login(username="authorB", password="password123")
+        response = self.client.get(reverse("stream-page"))
+    
+        self.assertContains(response, "Public Post")
+        self.assertContains(response, "Unlisted Post")
+        self.assertContains(response, "Friends Post")
