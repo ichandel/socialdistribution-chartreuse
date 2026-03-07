@@ -652,3 +652,152 @@ class FriendsOnlyEntryAccessTests(TestCase):
         self.client.login(username="stranger_user", password="p3")
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
+class EntryApiTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner_user = user_model.objects.create_user(
+            username="apiowner",
+            password="StrongPass123!",
+        )
+        self.other_user = user_model.objects.create_user(
+            username="apiother",
+            password="StrongPass123!",
+        )
+        self.owner = Author.objects.get(user=self.owner_user)
+        self.owner.host = "http://127.0.0.1:8000/"
+        self.owner.save()
+        self.other = Author.objects.get(user=self.other_user)
+        self.other.host = "http://127.0.0.1:8000/"
+        self.other.save()
+
+        self.entries_url = f"/api/authors/{self.owner.id}/entries"
+
+    def test_owner_can_create_entry_via_api(self):
+        self.client.login(username="apiowner", password="StrongPass123!")
+        response = self.client.post(
+            self.entries_url,
+            data={
+                "title": "API post",
+                "content": "made over API",
+                "contentType": "text/plain",
+                "visibility": "PUBLIC",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        payload = response.json()
+        self.assertEqual(payload["type"], "entry")
+        self.assertEqual(payload["title"], "API post")
+        self.assertEqual(payload["contentType"], "text/plain")
+        self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())
+
+    def test_unauthenticated_cannot_create_entry_via_api(self):
+        response = self.client.post(
+            self.entries_url,
+            data={
+                "title": "Blocked",
+                "content": "x",
+                "contentType": "text/plain",
+                "visibility": "PUBLIC",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_only_owner_can_create_under_author_id(self):
+        self.client.login(username="apiother", password="StrongPass123!")
+        response = self.client.post(
+            self.entries_url,
+            data={
+                "title": "Nope",
+                "content": "x",
+                "contentType": "text/plain",
+                "visibility": "PUBLIC",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_get_entries_collection_returns_public_for_non_owner(self):
+        Entry.objects.create(
+            author=self.owner,
+            title="Public visible",
+            content="hello",
+            visibility="PUBLIC",
+        )
+        Entry.objects.create(
+            author=self.owner,
+            title="Friends hidden",
+            content="secret",
+            visibility="FRIENDS",
+        )
+        response = self.client.get(self.entries_url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "entries")
+        titles = [entry["title"] for entry in data["src"]]
+        self.assertIn("Public visible", titles)
+        self.assertNotIn("Friends hidden", titles)
+
+    def test_owner_can_update_entry_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Original API",
+            content="old",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        response = self.client.put(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}",
+            data={
+                "title": "Updated API",
+                "content": "new body",
+                "contentType": "text/markdown",
+                "visibility": "UNLISTED",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        entry.refresh_from_db()
+        self.assertEqual(entry.title, "Updated API")
+        self.assertEqual(entry.content, "new body")
+        self.assertEqual(entry.content_type, "text/markdown")
+        self.assertEqual(entry.visibility, "UNLISTED")
+
+    def test_owner_can_soft_delete_entry_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Delete API",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        response = self.client.delete(f"/api/authors/{self.owner.id}/entries/{entry.id}")
+        self.assertEqual(response.status_code, 204)
+        entry.refresh_from_db()
+        self.assertTrue(entry.is_deleted)
+
+    def test_non_owner_cannot_modify_entry_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Owner entry",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiother", password="StrongPass123!")
+        put_response = self.client.put(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}",
+            data={
+                "title": "Hacked",
+                "content": "y",
+                "contentType": "text/plain",
+                "visibility": "PUBLIC",
+            },
+            content_type="application/json",
+        )
+        delete_response = self.client.delete(f"/api/authors/{self.owner.id}/entries/{entry.id}")
+        self.assertEqual(put_response.status_code, 403)
+        self.assertEqual(delete_response.status_code, 403)

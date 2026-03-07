@@ -159,6 +159,49 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Authentication**: Session login required
 - **Access rule**: only owner can delete
 
+### Entries API (local authoring)
+
+- **URL**: `/api/authors/{AUTHOR_ID}/entries`
+- **Method**: `GET`, `POST`
+- **Purpose**:
+  - `GET`: list entries for the author
+  - `POST`: create a new local entry for the authenticated owner
+- **Authentication**:
+  - `GET`: none
+  - `POST`: session login required, must match `{AUTHOR_ID}`
+- **Request body for POST** (`application/json`):
+  - `title` (string, required)
+  - `content` (string, required for text/markdown)
+  - `contentType` (`text/plain`, `text/markdown`, `image/png`, `image/jpeg`)
+  - `visibility` (`PUBLIC`, `UNLISTED`, `FRIENDS`)
+
+Example create request:
+
+`POST /api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/entries`  
+Body: `{"title":"API post","content":"hello","contentType":"text/plain","visibility":"PUBLIC"}`
+
+Example create response:
+
+```json
+{
+  "type": "entry",
+  "id": "http://127.0.0.1:8000/api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/entries/12",
+  "title": "API post",
+  "contentType": "text/plain",
+  "visibility": "PUBLIC"
+}
+```
+
+- **URL**: `/api/authors/{AUTHOR_ID}/entries/{ENTRY_ID}`
+- **Method**: `GET`, `PUT`, `DELETE`
+- **Purpose**:
+  - `GET`: fetch one entry
+  - `PUT`: update one local entry (owner only)
+  - `DELETE`: soft-delete one local entry (owner only)
+- **Authentication**:
+  - `GET`: none for public/unlisted, restricted for friends-only
+  - `PUT`/`DELETE`: session login required, must match owner
+
 ### Browser Stream Page
 
 - **URL**: `/stream/`
