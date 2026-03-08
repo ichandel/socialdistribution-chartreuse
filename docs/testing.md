@@ -36,6 +36,12 @@ From repository root:
   - `/entries/` lists only the logged-in author's entries
   - logged-in author can edit only their own entries
   - logged-in author can soft-delete only their own entries
+  - Entries API:
+    - owner can create entries through `POST /api/authors/{author_id}/entries`
+    - non-owner/anonymous create attempts are rejected
+    - entry collection API returns visible entries
+    - owner can update and soft-delete via `PUT`/`DELETE /api/authors/{author_id}/entries/{entry_id}`
+    - non-owner cannot modify via API
   
 - Browser stream page:
   - login required for `/stream/`
