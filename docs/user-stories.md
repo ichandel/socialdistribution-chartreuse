@@ -21,7 +21,7 @@
 | US-19 | As an author, other authors cannot modify my entries, so that I don't get impersonated. | [x] | Mohammed Al Robiay | dev |
 | US-20 | As an author, I want a "stream" which shows all the entries I should know about, so I don't have to switch between different pages. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-21 | As an author, I want my stream page to show me all the public entries my node knows about, so I can find new people to follow. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
-| US-22 | As an author, I want my stream page to show me all the unlisted and friends-only entries of all the authors I follow. |  |  |  |
+| US-22 | As an author, I want my stream page to show me all the unlisted and friends-only entries of all the authors I follow. | [x] | Ishan Chandel | dev |
 | US-23 | As an author, I want my stream page to show me the most recent version of an entry if it has been edited. | [x] | Mohammed Al Robiay | dev |
 | US-24 | As an author, I want my stream page to not show me entries that have been deleted. | [x] | Mohammed Al Robiay | dev |
 | US-25 | As an author, I want my "stream" page to be sorted with the most recent entries first. | [x] | Mohammed Al Robiay | dev |
