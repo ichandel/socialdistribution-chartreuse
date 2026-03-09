@@ -11,9 +11,9 @@
 | US-09 | As an author, I want my node to send my entries to my remote followers and friends, so that remote authors following me can see them. (Part 3-5 only) |  |  |  |
 | US-10 | As an author, I want to edit my entries locally, so that I'm not stuck with a typo on a popular entry. | [x] | Mohammed Al Robiay | dev |
 | US-11 | As an author, I want my node to re-send entries I've edited to everywhere they were already sent, so that people don't keep seeing the old version. (Part 3-5 only) |  |  |  |
-| US-12 | As an author, entries I make can be in CommonMark, so I can give my entries some basic formatting. |  |  |  |
-| US-13 | As an author, entries I make can be in simple plain text, because I don't always want all the formatting features of CommonMark. |  |  |  |
-| US-14 | As an author, entries I create can be images, so that I can share pictures and drawings. |  |  |  |
+| US-12 | As an author, entries I make can be in CommonMark, so I can give my entries some basic formatting. | [x] | Mohammed al Robiay | dev |
+| US-13 | As an author, entries I make can be in simple plain text, because I don't always want all the formatting features of CommonMark. | [x] | Mohammed al Robiay | dev |
+| US-14 | As an author, entries I create can be images, so that I can share pictures and drawings. | [x] | Mohammed al Robiay | dev |
 | US-15 | As an author, entries I create that are in CommonMark can link to images, so that I can illustrate my entries. | [-] | Subhan Noor |  |
 | US-16 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [x] | Mohammed Al Robiay | dev |
 | US-17 | As an author, I want my node to re-send entries I've deleted to everyone they were already sent, so I know remote users don't keep seeing my deleted entries forever. (Part 3-5 only) |  |  |  |
@@ -28,7 +28,7 @@
 | US-26 | As an author, I want to be able to make my entries "public", so that everyone can see them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-27 | As an author, I want to be able to make my entries "unlisted," so that my followers see them, and anyone with the link can also see them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
 | US-28 | As an author, I want to be able to make my entries "friends-only," so that I don't have to worry about people I don't know seeing them. | [x] | Mohammed Al Robiay | feature/stream-us03-mainbase |
-| US-29 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. |  | Divij Chawla |  |
+| US-29 | As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream. | [x] | Divij Chawla | dev |
 | US-30 | As an author, I want anyone following me to see my unlisted and public entries in their stream. | [x] | Ishaan Chandel | dev |
 | US-31 | As an author, I want everyone to see my public entries in their stream. | [x] | Mohammed Al Robiay | dev |
 | US-32 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [X] | Mohammed Al Robiay | dev |
