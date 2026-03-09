@@ -61,7 +61,7 @@
 | US-59 | As a node admin, I can prevent nodes from connecting to my node if they don't have a valid username and password. (Part 3-5 only) |  |  |  |
 | US-60 | As a node admin, node to node connections can be authenticated with HTTP Basic Auth, so that I don't have to deal with tokens. (Part 3-5 only) |  |  |  |
 | US-61 | As a node admin, I can disable the node to node interfaces for connections that I no longer want, in case another node goes bad. (Part 3-5 only) |  |  |  |
-| US-62 | As a node admin, I want everything to be stored in a well-indexed relational database, so that my website is snappy, and I can write SQL to fix things if I need to, make backups, etc... | |  |  |
+| US-62 | As a node admin, I want everything to be stored in a well-indexed relational database, so that my website is snappy, and I can write SQL to fix things if I need to, make backups, etc... | [-] | Ayub Ali |  |
 | US-63 | As a node admin, I don't want arrays to be stored in database fields, so that my node won't get slower over time. | [-] | Ayub Ali |  |
 | US-64 | As a node admin, I don't want to have separate frontend and backend web servers, so I don't have to manage two web servers/services. | [-] | Ayub Ali |  |
 | US-65 | As a node admin, I want deleted entries stay in the database and only be removed from the UI and API, so I can see what was deleted. | [-] | Ishaan Chandel |  |
