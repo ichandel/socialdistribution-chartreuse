@@ -18,7 +18,7 @@
                                 Author: {{ entry.author.display_name }} | Visibility: {{ entry.visibility }}
                             </p>
                             {% if entry.content %}
-                                <div>{{ entry|render_entry_content }}</div>
+                                <div class="entry-content">{{ entry|render_entry_content }}</div>
                             {% endif %}
                             {% if entry.image %}
                                 <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">

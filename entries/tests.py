@@ -237,6 +237,23 @@ class EntryBrowserFlowTests(TestCase):
         self.assertContains(response, "<strong>bold</strong>", html=False)
         self.assertContains(response, "<em>italic</em>", html=False)
 
+    def test_markdown_entry_renders_image_link_as_img_tag(self):
+        """US-15: CommonMark entries can link to images; rendered markdown includes <img>."""
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Post with image link",
+            content='Here is a picture: ![a diagram](/media/entries/diagram.png)',
+            content_type="text/markdown",
+            visibility="PUBLIC",
+        )
+        from entries.templatetags.entry_extras import render_entry_content
+
+        rendered = render_entry_content(entry)
+        self.assertIn("<img", rendered)
+        self.assertIn('src="/media/entries/diagram.png"', rendered)
+        self.assertIn('alt="a diagram"', rendered)
+        self.assertIn("Here is a picture:", rendered)
+
     def test_anonymous_user_can_view_public_entry_by_link(self):
         entry = Entry.objects.create(
             author=self.author,
