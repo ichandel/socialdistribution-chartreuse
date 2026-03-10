@@ -1,4 +1,4 @@
-# CMPUT 404 Part 2 Scope Tracker (Django, Team of 5)
+# CMPUT 404 Part 2 Scope Tracker (Centralized Implementation)
 
 Use this file as the source of truth for Part 2.  
 Rule: if a story is marked done, it must have UI/API (when relevant), tests, and docs.
