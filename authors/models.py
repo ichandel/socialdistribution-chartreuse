@@ -27,6 +27,10 @@ class Author(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"], name="author_created_desc_idx"),
+            models.Index(fields=["display_name"], name="author_display_name_idx"),
+        ]
 
     def __str__(self):
         return self.display_name

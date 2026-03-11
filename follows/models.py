@@ -44,6 +44,10 @@ class FollowRequest(models.Model):
                 name="follow_unique_actor_object",
             )
         ]
+        indexes = [
+            models.Index(fields=["object", "status"], name="follow_obj_status_idx"),
+            models.Index(fields=["actor", "status"], name="follow_actor_status_idx"),
+        ]
 
     def __str__(self):
         return f"{self.actor} -> {self.object} ({self.status})"

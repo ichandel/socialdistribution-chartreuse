@@ -17,6 +17,7 @@ class Entry(models.Model):
         ("FRIENDS", "Friends Only"),
     ]
 
+    id = models.BigAutoField(primary_key=True)
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="entries")
     title = models.CharField(max_length=200)
     content = models.TextField(blank=True, default="")
@@ -38,6 +39,16 @@ class Entry(models.Model):
 
     class Meta:
         ordering = ["-published_at", "-created_at"]
+        indexes = [
+            models.Index(
+                fields=["visibility", "is_deleted", "-published_at"],
+                name="entry_vis_del_pub_idx",
+            ),
+            models.Index(
+                fields=["author", "is_deleted", "-published_at"],
+                name="entry_author_del_pub_idx",
+            ),
+        ]
 
     def __str__(self):
         return self.title
