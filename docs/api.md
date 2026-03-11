@@ -307,3 +307,12 @@ Example like object response:
 ## Notes
 
 - As user stories are implemented, add endpoint purpose, request fields, response fields, types, and examples.
+
+## Database Design Notes (US-62)
+
+- The project uses Django ORM models with explicit foreign-key relations (`Author` <-> `Entry`, follow requests, interaction ownership) rather than denormalized blobs for core relationships.
+- Indexes are added for high-traffic read paths used by APIs/UI:
+  - stream/profile entry lists: visibility + deletion + publish ordering, and author + deletion + publish ordering
+  - follow checks and request queues: `(object, status)` and `(actor, status)`
+  - comment/like listing and lookup paths: object FQID + publish ordering, and local author + publish ordering
+- Local development uses SQLite and deployment targets PostgreSQL-compatible indexing through Django migrations.
