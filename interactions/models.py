@@ -17,6 +17,12 @@ class Comment(models.Model):
 
     class Meta:
         ordering = ["-published"]
+        indexes = [
+            models.Index(fields=["entry_fqid", "-published"], name="comment_entry_pub_idx"),
+            models.Index(
+                fields=["local_author", "-published"], name="comment_author_pub_idx"
+            ),
+        ]
 
 
 class Like(models.Model):
@@ -38,4 +44,8 @@ class Like(models.Model):
                 fields=["local_author", "object_fqid"],
                 name="unique_like_per_author",
             )
+        ]
+        indexes = [
+            models.Index(fields=["object_fqid", "-published"], name="like_object_pub_idx"),
+            models.Index(fields=["local_author", "-published"], name="like_author_pub_idx"),
         ]

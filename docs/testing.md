@@ -94,3 +94,8 @@ From repository root:
   - comment-like `object` field is stored/returned as full comment FQID (`/commented/{serial}`)
   - inbox accepts remote likes that target comment FQIDs via Basic auth
 
+- **US-62 (well-indexed relational database):**
+  - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors
+  - migration-backed indexes are created for stream/feed sorting, follower/following status checks, and interaction lookups by object/author
+  - test confirms these indexes remain present as models evolve
+
