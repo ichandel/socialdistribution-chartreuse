@@ -20,10 +20,12 @@ ALLOWED_TAGS = [
     "h1",
     "h2",
     "h3",
+    "img",  # US-15: CommonMark image links ![alt](url). Node-hosted images (e.g. under /media/) are suitable (US-52).
 ]
 
 ALLOWED_ATTRIBUTES = {
     "a": ["href", "title", "target", "rel"],
+    "img": ["src", "alt", "title"],
 }
 
 
