@@ -1,4 +1,5 @@
 import json
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
@@ -7,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect, render
 
 from follows.models import FollowRequest, are_friends
+from entries.models import Entry
 
 from .forms import AuthorProfileForm
 from .models import Author
@@ -119,6 +121,11 @@ def author_profile_page(request, author_id):
     pure_followers = [f for f in all_followers if f.id not in friend_ids]
     pure_following = [f for f in all_following if f.id not in friend_ids]
 
+    public_entries = (
+        Entry.objects.filter(author=author, visibility="PUBLIC", is_deleted=False)
+        .order_by("-published_at", "-created_at")[:20]
+    )
+
     return render(
         request,
         "authors/profile.html",
@@ -132,6 +139,7 @@ def author_profile_page(request, author_id):
             "friends": friends_list,
             "followers": pure_followers,
             "following": pure_following,
+            "public_entries": public_entries,
         },
     )
 
@@ -201,3 +209,50 @@ def author_list_page(request):
     """Public page listing all authors on this node (US-16 community UI)."""
     authors = Author.objects.all()
     return render(request, "authors/list.html", {"authors": authors})
+
+
+# --- US-04: GitHub activity sync ---
+
+@login_required
+def sync_github_view(request):
+    """POST: sync the current user's GitHub activity into public entries (US-04)."""
+    if request.method != "POST":
+        return redirect("my-profile-page")
+
+    author = get_object_or_404(Author, user=request.user)
+
+    if not author.github:
+        messages.error(
+            request,
+            "No GitHub URL set on your profile. Add one in Edit Profile first.",
+        )
+        return redirect("author-profile-page", author_id=author.id)
+
+    from .github_sync import sync_author_github
+
+    count = sync_author_github(author)
+    if count:
+        messages.success(request, f"Synced {count} new GitHub event(s) as public entries.")
+    else:
+        messages.info(request, "No new GitHub events found since last sync.")
+
+    return redirect("author-profile-page", author_id=author.id)
+
+
+def api_github_sync(request, author_id):
+    """POST /api/authors/<uuid>/github-sync/ — trigger GitHub sync for this author (US-04 REST parity)."""
+    author = get_object_or_404(Author, id=author_id)
+
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    if author.user != request.user:
+        return JsonResponse({"error": "Forbidden"}, status=403)
+    if not author.github:
+        return JsonResponse({"error": "No GitHub URL set on your profile."}, status=400)
+
+    from .github_sync import sync_author_github
+
+    count = sync_author_github(author)
+    return JsonResponse({"synced": count})

@@ -36,6 +36,8 @@ class Entry(models.Model):
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # US-04: stable id used to deduplicate GitHub-sourced entries; null for regular entries
+    source_id = models.CharField(max_length=200, blank=True, null=True, unique=True, db_index=True)
 
     class Meta:
         ordering = ["-published_at", "-created_at"]
