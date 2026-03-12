@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 # Override with the GITHUB_SYNC_INTERVAL_SECONDS environment variable.
 _SYNC_INTERVAL = int(os.environ.get("GITHUB_SYNC_INTERVAL_SECONDS", 15 * 60))
 
+# The following GitHub automation (background sync thread) from Anysphere, Cursor, "How can I make my Django server periodically pull GitHub activity while runserver is running (no cron/celery)?", 2026-03-12.
+
 
 def _sync_all_authors():
     """Sync GitHub activity for every author that has a GitHub URL set."""
