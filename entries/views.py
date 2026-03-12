@@ -1,10 +1,12 @@
+import time
+
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.utils import OperationalError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from authors.models import Author
-from follows.models import FollowRequest, are_friends
-
 from follows.models import FollowRequest, are_friends
 
 from .forms import EntryForm
@@ -118,7 +120,21 @@ def entry_delete(request, entry_id):
     entry = _get_owned_entry(author, entry_id)
     if request.method == "POST":
         entry.is_deleted = True
-        entry.save()
+        # SQLite can transiently lock the database if another write is in-flight.
+        # Retry briefly so deletes don't error out during short contention.
+        for attempt in range(3):
+            try:
+                entry.save()
+                break
+            except OperationalError as exc:
+                if "database is locked" not in str(exc).lower():
+                    raise
+                if attempt == 2:
+                    messages.error(
+                        request,
+                        "Database is busy (SQLite is locked). Close any DB editors and try again.",
+                    )
+                time.sleep(0.2)
     return redirect("entry-list")
 
 

@@ -42,7 +42,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'authors',
+    'authors.apps.AuthorsConfig',
     'entries',
     'interactions',
     'follows',
@@ -85,6 +85,11 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # SQLite allows only one writer at a time. Increase the busy timeout so
+        # short concurrent writes (e.g., delete + background sync) don't fail.
+        'OPTIONS': {
+            'timeout': 20,
+        },
     }
 }
 

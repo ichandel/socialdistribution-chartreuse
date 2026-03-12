@@ -3,8 +3,8 @@
 | US-01 | As an author, I want a consistent identity per node, so that URLs to me/my entries are predictable and don't stop working. | [x] | Mohammed Al Robiay | feature/authors-us01 |
 | US-02 | As a node admin, I want to host multiple authors on my node, so I can have a friendly online community. | [x] | Subhan Noor |  |
 | US-03 | As an author, I want a public page with my profile information, so that I can link people to it. | [x] | Mohammed Al Robiay | dev |
-| US-04 | As an author, I want to my (new, public) GitHub activity to be automatically turned into public entries, so everyone can see my GitHub activity too. | [-] | Subhan Noor |  |
-| US-05 | As an author, I want my profile page to show my public entries (most recent first), so they can decide if they want to follow me. | [-] | Subhan Noor |  |
+| US-04 | As an author, I want to my (new, public) GitHub activity to be automatically turned into public entries, so everyone can see my GitHub activity too. | [x] | Subhan Noor | US-04/05 |
+| US-05 | As an author, I want my profile page to show my public entries (most recent first), so they can decide if they want to follow me. | [x] | Subhan Noor | US-04/05 |
 | US-06 | As an author, I want to be able to edit my profile: name, description, picture, and GitHub. | [x] | Mohammed Al Robiay | dev |
 | US-07 | As an author, I want to be able to use my web browser to manage my profile, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | dev |
 | US-08 | As an author, I want to make entries, so I can share my thoughts and pictures with other local authors. | [x] | Mohammed Al Robiay | dev |
@@ -14,7 +14,7 @@
 | US-12 | As an author, entries I make can be in CommonMark, so I can give my entries some basic formatting. | [x] | Mohammed al Robiay | dev |
 | US-13 | As an author, entries I make can be in simple plain text, because I don't always want all the formatting features of CommonMark. | [x] | Mohammed al Robiay | dev |
 | US-14 | As an author, entries I create can be images, so that I can share pictures and drawings. | [x] | Mohammed al Robiay | dev |
-| US-15 | As an author, entries I create that are in CommonMark can link to images, so that I can illustrate my entries. | [-] | Subhan Noor |  |
+| US-15 | As an author, entries I create that are in CommonMark can link to images, so that I can illustrate my entries. | [x] | Subhan Noor | US-15 |
 | US-16 | As an author, I want to delete my own entries locally, so I can remove entries that are out of date or made by mistake. | [x] | Mohammed Al Robiay | dev |
 | US-17 | As an author, I want my node to re-send entries I've deleted to everyone they were already sent, so I know remote users don't keep seeing my deleted entries forever. (Part 3-5 only) |  |  |  |
 | US-18 | As an author, I want to be able to use my web-browser to manage/author my entries, so I don't have to use a clunky API. | [x] | Mohammed Al Robiay | feature/authors-us01 |

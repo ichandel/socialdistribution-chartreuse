@@ -1,14 +1,43 @@
 import json
 from io import BytesIO
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Author
-
+from entries.models import Entry
 from follows.models import FollowRequest
+
+
+# Sample GitHub API event payloads used in US-04 tests.
+_PUSH_EVENT = {
+    "id": "99991111",
+    "type": "PushEvent",
+    "created_at": "2026-01-15T10:00:00Z",
+    "repo": {"name": "octocat/hello-world"},
+    "payload": {
+        "ref": "refs/heads/main",
+        "size": 3,
+    },
+}
+
+_ISSUES_EVENT = {
+    "id": "99992222",
+    "type": "IssuesEvent",
+    "created_at": "2026-01-16T12:00:00Z",
+    "repo": {"name": "octocat/hello-world"},
+    "payload": {
+        "action": "opened",
+        "issue": {
+            "title": "Bug in login",
+            "html_url": "https://github.com/octocat/hello-world/issues/1",
+        },
+    },
+}
 
 
 class HealthcheckTests(TestCase):
@@ -299,3 +328,200 @@ class UserStory33NetworkTests(TestCase):
         self.assertEqual(len(friends_list), 1)
         self.assertEqual(len(followers_list), 1)
         self.assertEqual(len(following_list), 1)
+
+
+class UserStory05ProfilePublicEntriesTests(TestCase):
+    """US-05: profile page shows an author's public entries, newest first."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="entryman", password="p")
+        self.author = Author.objects.get(user=self.user)
+
+    def test_profile_shows_public_entries(self):
+        entry = Entry.objects.create(
+            author=self.author,
+            title="My Public Post",
+            content="hello",
+            visibility="PUBLIC",
+        )
+        response = self.client.get(reverse("author-profile-page", args=[self.author.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "My Public Post")
+        url = reverse("entry-detail", args=[entry.pk])
+        self.assertContains(response, url)
+
+    def test_profile_does_not_show_friends_or_unlisted_entries(self):
+        Entry.objects.create(
+            author=self.author, title="Secret", content="x", visibility="FRIENDS"
+        )
+        Entry.objects.create(
+            author=self.author, title="Hidden", content="x", visibility="UNLISTED"
+        )
+        response = self.client.get(reverse("author-profile-page", args=[self.author.id]))
+        self.assertNotContains(response, "Secret")
+        self.assertNotContains(response, "Hidden")
+
+    def test_profile_entries_are_newest_first(self):
+        older = Entry.objects.create(
+            author=self.author, title="Older Post", content="x", visibility="PUBLIC"
+        )
+        older.published_at = timezone.now() - timezone.timedelta(days=2)
+        older.save(update_fields=["published_at"])
+
+        newer = Entry.objects.create(
+            author=self.author, title="Newer Post", content="x", visibility="PUBLIC"
+        )
+        newer.published_at = timezone.now()
+        newer.save(update_fields=["published_at"])
+
+        response = self.client.get(reverse("author-profile-page", args=[self.author.id]))
+        content = response.content.decode()
+        self.assertLess(content.index("Newer Post"), content.index("Older Post"))
+
+    def test_profile_shows_no_entries_message_when_empty(self):
+        response = self.client.get(reverse("author-profile-page", args=[self.author.id]))
+        self.assertContains(response, "No public entries yet.")
+
+
+class UserStory04GithubSyncTests(TestCase):
+    """US-04: GitHub activity is synced as public entries."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="ghuser", password="p")
+        self.author = Author.objects.get(user=self.user)
+        self.author.github = "https://github.com/octocat"
+        self.author.save()
+
+    # --- github_sync module unit tests ---
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_creates_entry_for_push_event(self, mock_fetch):
+        mock_fetch.return_value = [_PUSH_EVENT]
+        from authors.github_sync import sync_author_github
+
+        count = sync_author_github(self.author)
+        self.assertEqual(count, 1)
+        entry = Entry.objects.get(source_id="github_99991111")
+        self.assertEqual(entry.visibility, "PUBLIC")
+        self.assertEqual(entry.content_type, "text/markdown")
+        self.assertIn("hello-world", entry.title)
+        self.assertEqual(entry.author, self.author)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_does_not_duplicate_events(self, mock_fetch):
+        mock_fetch.return_value = [_PUSH_EVENT]
+        from authors.github_sync import sync_author_github
+
+        first = sync_author_github(self.author)
+        second = sync_author_github(self.author)
+        self.assertEqual(first, 1)
+        self.assertEqual(second, 0)
+        self.assertEqual(Entry.objects.filter(source_id="github_99991111").count(), 1)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_creates_entries_for_multiple_event_types(self, mock_fetch):
+        mock_fetch.return_value = [_PUSH_EVENT, _ISSUES_EVENT]
+        from authors.github_sync import sync_author_github
+
+        count = sync_author_github(self.author)
+        self.assertEqual(count, 2)
+
+    def test_sync_returns_zero_when_no_github_url(self):
+        from authors.github_sync import sync_author_github
+
+        self.author.github = ""
+        self.author.save()
+        count = sync_author_github(self.author)
+        self.assertEqual(count, 0)
+
+    # --- extract_github_username tests ---
+
+    def test_extract_username_from_url(self):
+        from authors.github_sync import extract_github_username
+
+        self.assertEqual(extract_github_username("https://github.com/octocat"), "octocat")
+        self.assertEqual(extract_github_username("http://github.com/octocat/"), "octocat")
+
+    def test_extract_username_plain_string(self):
+        from authors.github_sync import extract_github_username
+
+        self.assertEqual(extract_github_username("octocat"), "octocat")
+
+    def test_extract_username_returns_none_for_empty(self):
+        from authors.github_sync import extract_github_username
+
+        self.assertIsNone(extract_github_username(""))
+        self.assertIsNone(extract_github_username(None))
+
+    # --- web sync view tests ---
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_github_view_requires_login(self, mock_fetch):
+        response = self.client.post(reverse("sync-github"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response.url)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_github_view_creates_entries_and_redirects(self, mock_fetch):
+        mock_fetch.return_value = [_PUSH_EVENT]
+        self.client.login(username="ghuser", password="p")
+        response = self.client.post(reverse("sync-github"))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Entry.objects.filter(author=self.author).exists())
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_sync_github_view_no_github_url_redirects_with_error(self, mock_fetch):
+        self.author.github = ""
+        self.author.save()
+        self.client.login(username="ghuser", password="p")
+        response = self.client.post(reverse("sync-github"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Entry.objects.filter(author=self.author).count(), 0)
+
+    # --- API sync endpoint tests ---
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_api_github_sync_requires_auth(self, mock_fetch):
+        response = self.client.post(
+            reverse("api-github-sync", args=[self.author.id]),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_api_github_sync_returns_synced_count(self, mock_fetch):
+        mock_fetch.return_value = [_PUSH_EVENT]
+        self.client.login(username="ghuser", password="p")
+        response = self.client.post(
+            reverse("api-github-sync", args=[self.author.id]),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["synced"], 1)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_api_github_sync_forbidden_for_other_user(self, mock_fetch):
+        other = get_user_model().objects.create_user(username="other", password="p")
+        self.client.login(username="other", password="p")
+        response = self.client.post(
+            reverse("api-github-sync", args=[self.author.id]),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_api_github_sync_no_github_url_returns_400(self, mock_fetch):
+        self.author.github = ""
+        self.author.save()
+        self.client.login(username="ghuser", password="p")
+        response = self.client.post(
+            reverse("api-github-sync", args=[self.author.id]),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    @patch("authors.github_sync.fetch_public_events")
+    def test_api_github_sync_method_not_allowed(self, mock_fetch):
+        self.client.login(username="ghuser", password="p")
+        response = self.client.get(reverse("api-github-sync", args=[self.author.id]))
+        self.assertEqual(response.status_code, 405)
