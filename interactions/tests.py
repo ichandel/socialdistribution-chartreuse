@@ -6,8 +6,35 @@ from django.test import TestCase
 
 from authors.models import Author
 from entries.models import Entry
+from follows.models import FollowRequest
 
 from .models import Comment, Like
+
+
+class DatabaseIndexCoverageTests(TestCase):
+    def _index_fields(self, model):
+        return {tuple(index.fields) for index in model._meta.indexes}
+
+    def test_us62_models_have_hot_path_indexes(self):
+        entry_indexes = self._index_fields(Entry)
+        self.assertIn(("visibility", "is_deleted", "-published_at"), entry_indexes)
+        self.assertIn(("author", "is_deleted", "-published_at"), entry_indexes)
+
+        author_indexes = self._index_fields(Author)
+        self.assertIn(("-created_at",), author_indexes)
+        self.assertIn(("display_name",), author_indexes)
+
+        follow_indexes = self._index_fields(FollowRequest)
+        self.assertIn(("object", "status"), follow_indexes)
+        self.assertIn(("actor", "status"), follow_indexes)
+
+        comment_indexes = self._index_fields(Comment)
+        self.assertIn(("entry_fqid", "-published"), comment_indexes)
+        self.assertIn(("local_author", "-published"), comment_indexes)
+
+        like_indexes = self._index_fields(Like)
+        self.assertIn(("object_fqid", "-published"), like_indexes)
+        self.assertIn(("local_author", "-published"), like_indexes)
 
 
 class InteractionApiTests(TestCase):
