@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 import threading
 import time
 
@@ -30,6 +31,11 @@ def _sync_all_authors():
 
 def _run_sync_loop():
     """Background daemon thread: periodically call _sync_all_authors."""
+    # Run once on startup so users see updates quickly.
+    try:
+        _sync_all_authors()
+    except Exception as exc:
+        logger.warning("Initial GitHub sync failed: %s", exc)
     while True:
         time.sleep(_SYNC_INTERVAL)
         try:
@@ -50,7 +56,9 @@ class AuthorsConfig(AppConfig):
         # set this variable, so we skip starting the thread there.
         # During tests or management commands (migrate, etc.) RUN_MAIN is
         # not set either, so no thread is started.
-        if os.environ.get("RUN_MAIN") == "true":
+        is_runserver = len(sys.argv) > 1 and sys.argv[1] == "runserver"
+        is_real_server_process = os.environ.get("RUN_MAIN") == "true" or "--noreload" in sys.argv
+        if is_runserver and is_real_server_process:
             t = threading.Thread(target=_run_sync_loop, name="github-sync", daemon=True)
             t.start()
             logger.info(
