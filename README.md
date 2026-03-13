@@ -8,12 +8,78 @@ Project spec: https://uofa-cmput404.github.io/general/project.html
 - Python
 - Django
 - SQLite for local development
+- PostgreSQL for deployment (via `DATABASE_URL`)
 
 CMPUT404-project-socialdistribution
 
 See [the web page](https://uofa-cmput404.github.io/general/project.html) for a description of the project.
 
 Make a distributed social network!
+
+## Local setup
+
+From repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+## Database configuration (US-62)
+
+- Default (no `DATABASE_URL`): SQLite (`db.sqlite3`) for local development/testing.
+- With `DATABASE_URL=postgres://...` (or `postgresql://...`): Django uses PostgreSQL.
+- This supports the CMPUT 404 Part 2 requirement: SQLite locally, PostgreSQL on deployed nodes.
+
+Example Linux/macOS PostgreSQL environment variables:
+
+```bash
+export DATABASE_URL="postgres://username:password@localhost:5432/socialdistribution"
+python manage.py migrate
+python manage.py runserver
+```
+
+## Run tests
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+python manage.py test
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python manage.py test
+```
+
+## Manual verification commands for US-62
+
+```bash
+# Verify all migrations are applied
+python manage.py showmigrations authors entries follows interactions
+
+# Run the US-62 index coverage test
+python manage.py test interactions.tests.DatabaseIndexCoverageTests
+
+# Check current DB backend selected by settings
+python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
+```
 
 ## License
 

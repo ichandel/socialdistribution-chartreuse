@@ -10,8 +10,14 @@
 
 From repository root:
 
+```bash
+python manage.py test
+```
+
+Windows PowerShell:
+
 ```powershell
-.\.venv\Scripts\python manage.py test
+python manage.py test
 ```
 
 ## Current test coverage
@@ -98,4 +104,27 @@ From repository root:
   - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors
   - migration-backed indexes are created for stream/feed sorting, follower/following status checks, and interaction lookups by object/author
   - test confirms these indexes remain present as models evolve
+  - settings support SQLite for local dev and PostgreSQL via `DATABASE_URL` for deployment
+
+## Manual test commands (US-62)
+
+From repository root:
+
+```bash
+# Apply migrations and verify migration state
+python manage.py migrate
+python manage.py showmigrations authors entries follows interactions
+
+# Verify index definitions are still present in models
+python manage.py test interactions.tests.DatabaseIndexCoverageTests
+
+# Confirm which backend Django selected
+python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
+```
+
+Optional SQLite index inspection:
+
+```bash
+sqlite3 db.sqlite3 "SELECT name, tbl_name FROM sqlite_master WHERE type='index' ORDER BY tbl_name, name;"
+```
 

@@ -315,4 +315,6 @@ Example like object response:
   - stream/profile entry lists: visibility + deletion + publish ordering, and author + deletion + publish ordering
   - follow checks and request queues: `(object, status)` and `(actor, status)`
   - comment/like listing and lookup paths: object FQID + publish ordering, and local author + publish ordering
-- Local development uses SQLite and deployment targets PostgreSQL-compatible indexing through Django migrations.
+- Local development uses SQLite by default.
+- Deployment uses PostgreSQL when `DATABASE_URL` is set to a `postgres://` or `postgresql://` connection string.
+- The same migrations create equivalent index definitions across both backends.

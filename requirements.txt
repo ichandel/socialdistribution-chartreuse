@@ -2,3 +2,6 @@ Django
 Pillow
 Markdown
 bleach
+psycopg[binary]
+gunicorn
+whitenoise
