@@ -122,6 +122,28 @@ python manage.py test interactions.tests.DatabaseIndexCoverageTests
 python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
 ```
 
+Deployed verification (Heroku + PostgreSQL):
+
+```bash
+# Replace with your app name
+APP_NAME="salty-fortress-04757"
+
+# Verify app process is healthy
+heroku ps -a "$APP_NAME"
+
+# Confirm Postgres URL is present
+heroku config:get DATABASE_URL -a "$APP_NAME"
+
+# Confirm deployed Django uses PostgreSQL
+heroku run -a "$APP_NAME" -- python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
+
+# Verify migrations are applied on deployed DB
+heroku run -a "$APP_NAME" -- python manage.py showmigrations authors entries follows interactions
+
+# Health endpoint check
+curl -sS "https://${APP_NAME}.herokuapp.com/api/health/"
+```
+
 Optional SQLite index inspection:
 
 ```bash
