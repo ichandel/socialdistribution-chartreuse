@@ -318,3 +318,12 @@ Example like object response:
 - Local development uses SQLite by default.
 - Deployment uses PostgreSQL when `DATABASE_URL` is set to a `postgres://` or `postgresql://` connection string.
 - The same migrations create equivalent index definitions across both backends.
+
+## Schema Notes (US-63)
+
+- No database model uses `ArrayField`.
+- Remote author snapshots in interactions (`Comment.author_data`, `Like.author_data`) are stored as JSON objects only.
+- Model-level validation rejects:
+  - top-level arrays in `author_data`
+  - nested arrays inside `author_data`
+- This keeps the schema compatible with the project requirement to avoid array storage patterns in database fields.

@@ -106,6 +106,11 @@ python manage.py test
   - test confirms these indexes remain present as models evolve
   - settings support SQLite for local dev and PostgreSQL via `DATABASE_URL` for deployment
 
+- **US-63 (no arrays stored in DB fields):**
+  - schema guard test verifies no model uses `ArrayField`
+  - interaction model validation rejects array payloads in `author_data` (including nested arrays)
+  - local and inbox comment/like storage paths persist author snapshots as JSON objects only
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -148,5 +153,11 @@ Optional SQLite index inspection:
 
 ```bash
 sqlite3 db.sqlite3 "SELECT name, tbl_name FROM sqlite_master WHERE type='index' ORDER BY tbl_name, name;"
+```
+
+US-63 validation checks:
+
+```bash
+python manage.py test interactions.tests.DatabaseNoArrayStorageTests
 ```
 

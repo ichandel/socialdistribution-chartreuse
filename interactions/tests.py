@@ -1,7 +1,9 @@
 import base64
 import uuid
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from authors.models import Author
@@ -35,6 +37,55 @@ class DatabaseIndexCoverageTests(TestCase):
         like_indexes = self._index_fields(Like)
         self.assertIn(("object_fqid", "-published"), like_indexes)
         self.assertIn(("local_author", "-published"), like_indexes)
+
+
+class DatabaseNoArrayStorageTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="schema_guard_user",
+            password="StrongPass123!",
+        )
+        self.author = Author.objects.get(user=self.user)
+        self.author.display_name = "Schema Guard"
+        self.author.host = "http://127.0.0.1:8000/"
+        self.author.github = ""
+        self.author.save()
+
+    def test_no_model_uses_arrayfield(self):
+        for model in apps.get_models():
+            for field in model._meta.get_fields():
+                if not hasattr(field, "get_internal_type"):
+                    continue
+                self.assertNotEqual(
+                    field.get_internal_type(),
+                    "ArrayField",
+                    msg=f"{model.__name__}.{field.name} must not be an ArrayField",
+                )
+
+    def test_comment_author_data_rejects_top_level_array(self):
+        with self.assertRaises(ValidationError):
+            Comment.objects.create(
+                id="http://testserver/api/authors/a/commented/bad-array",
+                author_data=[],
+                local_author=self.author,
+                comment="bad author payload",
+                contentType="text/plain",
+                entry_fqid="http://testserver/api/authors/a/entries/1",
+            )
+
+    def test_like_author_data_rejects_nested_arrays(self):
+        with self.assertRaises(ValidationError):
+            Like.objects.create(
+                id="http://testserver/api/authors/a/liked/bad-array",
+                author_data={
+                    "type": "author",
+                    "displayName": "Remote Author",
+                    "roles": ["reader", "writer"],
+                },
+                local_author=self.author,
+                object_fqid="http://testserver/api/authors/a/entries/1",
+            )
 
 
 class InteractionApiTests(TestCase):
