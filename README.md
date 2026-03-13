@@ -38,20 +38,6 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-## Database configuration (US-62)
-
-- Default (no `DATABASE_URL`): SQLite (`db.sqlite3`) for local development/testing.
-- With `DATABASE_URL=postgres://...` (or `postgresql://...`): Django uses PostgreSQL.
-- This supports the CMPUT 404 Part 2 requirement: SQLite locally, PostgreSQL on deployed nodes.
-
-Example Linux/macOS PostgreSQL environment variables:
-
-```bash
-export DATABASE_URL="postgres://username:password@localhost:5432/socialdistribution"
-python manage.py migrate
-python manage.py runserver
-```
-
 ## Run tests
 
 Linux/macOS:
