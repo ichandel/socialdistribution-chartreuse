@@ -103,6 +103,7 @@ if database_url:
             "PORT": str(parsed.port or ""),
         }
     }
+    
 else:
     DATABASES = {
         "default": {

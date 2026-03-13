@@ -1,4 +1,20 @@
+from django.core.exceptions import ValidationError
 from django.db import models
+
+
+def _contains_array(value):
+    if isinstance(value, (list, tuple, set)):
+        return True
+    if isinstance(value, dict):
+        return any(_contains_array(item) for item in value.values())
+    return False
+
+
+def _validate_author_snapshot(value):
+    if not isinstance(value, dict):
+        raise ValidationError("author_data must be a JSON object, not an array/value.")
+    if _contains_array(value):
+        raise ValidationError("author_data must not contain arrays at any depth.")
 
 
 class Comment(models.Model):
@@ -23,6 +39,14 @@ class Comment(models.Model):
                 fields=["local_author", "-published"], name="comment_author_pub_idx"
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        _validate_author_snapshot(self.author_data)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
 
 class Like(models.Model):
@@ -49,3 +73,11 @@ class Like(models.Model):
             models.Index(fields=["object_fqid", "-published"], name="like_object_pub_idx"),
             models.Index(fields=["local_author", "-published"], name="like_author_pub_idx"),
         ]
+
+    def clean(self):
+        super().clean()
+        _validate_author_snapshot(self.author_data)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
