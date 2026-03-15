@@ -25,7 +25,10 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.pyre/
+.pytype/
 .coverage
+coverage.xml
 htmlcov/
 
 # IDE / OS
@@ -33,3 +36,8 @@ htmlcov/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local env files
+.env
+.env.*
+!.env.example

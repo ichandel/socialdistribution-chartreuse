@@ -65,6 +65,6 @@
 | US-63 | As a node admin, I don't want arrays to be stored in database fields, so that my node won't get slower over time. | [x] | Ayub Ali | dev |
 | US-64 | As a node admin, I don't want to have separate frontend and backend web servers, so I don't have to manage two web servers/services. | [x] | Ayub Ali | dev |
 | US-65 | As a node admin, I want deleted entries stay in the database and only be removed from the UI and API, so I can see what was deleted. | [-] | Ishaan Chandel |  |
-| US-66 | As a node admin, I want my node's UI to only communicate with my nodes web server, so I can prevent XSS. | [-] | Ayub Ali |  |
+| US-66 | As a node admin, I want my node's UI to only communicate with my nodes web server, so I can prevent XSS. | [x] | Ayub Ali | dev |
 | US-67 | As a node admin, I want the API objects (authors, entries, etc.) to be identified by their full URL, to prevent collisions with other node's numbering schemes. (Part 3-5 only) |  |  |  |
 

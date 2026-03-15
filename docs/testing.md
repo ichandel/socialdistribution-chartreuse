@@ -123,6 +123,11 @@ python manage.py test
     - follows send/list requests
     - comments/likes create/list
 
+- **US-66 (UI only communicates with this node's server):**
+  - security-header test verifies `Content-Security-Policy` includes `connect-src 'self'`
+  - UI and API responses include anti-XSS/security headers (`nosniff`, `DENY` frame policy, same-origin referrer policy)
+  - browser fetches in entry detail use same-origin relative `/api/...` paths
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -183,4 +188,10 @@ US-56 validation checks:
 
 ```bash
 python manage.py test authors.tests.RestfulInterfaceSmokeTests
+```
+
+US-66 validation checks:
+
+```bash
+python manage.py test authors.tests.UiSameOriginSecurityTests
 ```

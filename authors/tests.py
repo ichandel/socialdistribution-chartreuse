@@ -197,6 +197,38 @@ class RestfulInterfaceSmokeTests(TestCase):
         )
 
 
+class UiSameOriginSecurityTests(TestCase):
+    """US-66: browser UI communicates only with this node's web server."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="sec_user", password="p")
+        self.author = Author.objects.get(user=self.user)
+        self.entry = Entry.objects.create(
+            author=self.author,
+            title="Security Entry",
+            content="hello",
+            visibility="PUBLIC",
+        )
+
+    def test_csp_header_enforces_same_origin_connect(self):
+        response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
+        self.assertEqual(response.status_code, 200)
+        csp = response.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("connect-src 'self'", csp)
+        self.assertIn("form-action 'self'", csp)
+
+    def test_ui_and_api_responses_include_security_headers(self):
+        login_response = self.client.get(reverse("login"))
+        api_response = self.client.get(reverse("healthcheck"))
+
+        for response in [login_response, api_response]:
+            self.assertEqual(response.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(response.get("X-Frame-Options"), "DENY")
+            self.assertEqual(response.get("Referrer-Policy"), "same-origin")
+
+
 class AuthorModelTests(TestCase):
     def test_create_author_profile(self):
         user = get_user_model().objects.create_user(

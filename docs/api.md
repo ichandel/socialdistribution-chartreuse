@@ -347,3 +347,13 @@ Example like object response:
   - interactions: comments and likes collections/detail where relevant
 - Endpoints consistently return JSON bodies with HTTP status codes (`200/201/204/400/401/403/404/405`) based on method and authorization.
 - Browser views remain available, but equivalent API paths exist for core authoring and social actions.
+
+## UI Communication Security Notes (US-66)
+
+- Browser-side UI requests use same-origin API paths (for example `/api/authors/...`) rather than cross-origin absolute URLs.
+- Responses include explicit security headers:
+  - `Content-Security-Policy` with `connect-src 'self'` to keep browser API calls on this node
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: same-origin`
+- Markdown/text rendering for entries is sanitized before HTML output to reduce script injection risk.
