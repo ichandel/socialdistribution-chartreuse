@@ -55,7 +55,7 @@
 | US-53 | As a node admin, I want to be able to add, modify, and delete authors, to fix problems or remove unwanted users. | [-] | Ishaan Chandel |  |
 | US-54 | As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots. | [-] | Ishaan Chandel |  |
 | US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. (Part 3-5 only) |  |  |  |
-| US-56 | As a node admin, I want a RESTful interface for most operations, so that I can connect to other nodes and allow my users to use alternate clients other than the web frontend. |  |  |  |
+| US-56 | As a node admin, I want a RESTful interface for most operations, so that I can connect to other nodes and allow my users to use alternate clients other than the web frontend. | [x] | Ayub Ali | dev |
 | US-57 | As a node admin, I want to be able to add nodes to share with. (Part 3-5 only) |  |  |  |
 | US-58 | As a node admin, I want to be able to remove nodes and stop sharing with them. (Part 3-5 only) |  |  |  |
 | US-59 | As a node admin, I can prevent nodes from connecting to my node if they don't have a valid username and password. (Part 3-5 only) |  |  |  |

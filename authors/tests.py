@@ -81,6 +81,122 @@ class SingleServerArchitectureTests(TestCase):
         self.assertTrue(lines[0].startswith("web:"))
 
 
+class RestfulInterfaceSmokeTests(TestCase):
+    """US-56: alternate clients can use REST APIs for core operations."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner_user = user_model.objects.create_user(username="rest_owner", password="p")
+        self.owner_author = Author.objects.get(user=self.owner_user)
+        self.other_user = user_model.objects.create_user(username="rest_other", password="p")
+        self.other_author = Author.objects.get(user=self.other_user)
+
+        self.entry = Entry.objects.create(
+            author=self.owner_author,
+            title="REST entry",
+            content="hello",
+            visibility="PUBLIC",
+        )
+
+    def test_restful_interface_for_most_operations(self):
+        # Authors collection and detail (read + update)
+        self.assertEqual(self.client.get(reverse("author-list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("author-detail", args=[self.owner_author.id])).status_code, 200)
+
+        self.assertEqual(
+            self.client.put(
+                reverse("author-detail", args=[self.owner_author.id]),
+                data=json.dumps({"displayName": "Nope"}),
+                content_type="application/json",
+            ).status_code,
+            401,
+        )
+        self.client.login(username="rest_owner", password="p")
+        self.assertEqual(
+            self.client.put(
+                reverse("author-detail", args=[self.owner_author.id]),
+                data=json.dumps({"displayName": "REST Owner"}),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+
+        # Entries collection/detail (GET/POST/PUT/DELETE)
+        self.assertEqual(
+            self.client.get(reverse("api-author-entries", args=[self.owner_author.id])).status_code,
+            200,
+        )
+        create_response = self.client.post(
+            reverse("api-author-entries", args=[self.owner_author.id]),
+            data=json.dumps(
+                {
+                    "title": "Created via API",
+                    "content": "Created from test",
+                    "contentType": "text/plain",
+                    "visibility": "PUBLIC",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(create_response.status_code, 201)
+        created_entry_serial = int(create_response.json()["id"].rstrip("/").split("/")[-1])
+
+        entry_detail_url = reverse(
+            "api-author-entry-detail",
+            args=[self.owner_author.id, created_entry_serial],
+        )
+        self.assertEqual(self.client.get(entry_detail_url).status_code, 200)
+        self.assertEqual(
+            self.client.put(
+                entry_detail_url,
+                data=json.dumps(
+                    {
+                        "title": "Updated via API",
+                        "content": "Updated from test",
+                        "contentType": "text/plain",
+                        "visibility": "PUBLIC",
+                    }
+                ),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.delete(entry_detail_url).status_code, 204)
+
+        # Follow APIs (send request + list incoming requests)
+        follow_response = self.client.post(reverse("api-follow-action", args=[self.other_author.id]))
+        self.assertIn(follow_response.status_code, [200, 201])
+        self.client.logout()
+        self.client.login(username="rest_other", password="p")
+        self.assertEqual(self.client.get(reverse("api-follow-requests-list")).status_code, 200)
+
+        # Comments/Likes APIs (create + list)
+        self.client.logout()
+        self.client.login(username="rest_owner", password="p")
+        entry_fqid = f"http://testserver/api/authors/{self.owner_author.id}/entries/{self.entry.id}"
+        comment_response = self.client.post(
+            reverse("commented-collection", args=[self.owner_author.id]),
+            data=json.dumps({"comment": "REST comment", "entry": entry_fqid, "contentType": "text/plain"}),
+            content_type="application/json",
+        )
+        self.assertEqual(comment_response.status_code, 201)
+        self.assertEqual(
+            self.client.get(reverse("commented-collection", args=[self.owner_author.id])).status_code,
+            200,
+        )
+
+        like_response = self.client.post(
+            reverse("entry-likes", args=[self.owner_author.id, self.entry.id]),
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        self.assertIn(like_response.status_code, [200, 201])
+        self.assertEqual(
+            self.client.get(reverse("liked-collection", args=[self.owner_author.id])).status_code,
+            200,
+        )
+
+
 class AuthorModelTests(TestCase):
     def test_create_author_profile(self):
         user = get_user_model().objects.create_user(

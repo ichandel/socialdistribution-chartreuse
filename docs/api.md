@@ -337,3 +337,13 @@ Example like object response:
 - Static files are served by the same service using WhiteNoise middleware.
 - Deployment process configuration declares one web process in `Procfile`:
   - `web: gunicorn socialdistribution.wsgi --log-file -`
+
+## REST Surface Notes (US-56)
+
+- The node exposes REST-style resources for most local operations used by alternate clients:
+  - authors: list/read/update
+  - entries: list/create/read/update/delete (soft delete)
+  - follow graph: followers/following list, follow/unfollow action, follow-request moderation
+  - interactions: comments and likes collections/detail where relevant
+- Endpoints consistently return JSON bodies with HTTP status codes (`200/201/204/400/401/403/404/405`) based on method and authorization.
+- Browser views remain available, but equivalent API paths exist for core authoring and social actions.

@@ -116,6 +116,13 @@ python manage.py test
   - settings test verifies a single WSGI application with WhiteNoise static serving middleware
   - Procfile test verifies exactly one declared web process
 
+- **US-56 (RESTful interface for most operations):**
+  - API smoke test verifies alternate clients can perform core operations over HTTP:
+    - authors read/update
+    - entries list/create/read/update/delete
+    - follows send/list requests
+    - comments/likes create/list
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -170,4 +177,10 @@ US-64 validation checks:
 
 ```bash
 python manage.py test authors.tests.SingleServerArchitectureTests
+```
+
+US-56 validation checks:
+
+```bash
+python manage.py test authors.tests.RestfulInterfaceSmokeTests
 ```
