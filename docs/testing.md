@@ -111,6 +111,11 @@ python manage.py test
   - interaction model validation rejects array payloads in `author_data` (including nested arrays)
   - local and inbox comment/like storage paths persist author snapshots as JSON objects only
 
+- **US-64 (single frontend/backend web server):**
+  - architecture test verifies UI and API routes are served from the same host by one Django server
+  - settings test verifies a single WSGI application with WhiteNoise static serving middleware
+  - Procfile test verifies exactly one declared web process
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -161,3 +166,8 @@ US-63 validation checks:
 python manage.py test interactions.tests.DatabaseNoArrayStorageTests
 ```
 
+US-64 validation checks:
+
+```bash
+python manage.py test authors.tests.SingleServerArchitectureTests
+```

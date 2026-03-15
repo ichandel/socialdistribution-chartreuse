@@ -1,7 +1,10 @@
 import json
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.contrib.auth import get_user_model
@@ -48,6 +51,34 @@ class HealthcheckTests(TestCase):
             response.content,
             {"status": "ok", "service": "socialdistribution"},
         )
+
+
+class SingleServerArchitectureTests(TestCase):
+    """US-64: one Django server serves UI + API + static."""
+
+    def test_ui_and_api_share_same_host(self):
+        api_response = self.client.get(reverse("healthcheck"))
+        login_response = self.client.get(reverse("login"))
+
+        self.assertEqual(api_response.status_code, 200)
+        self.assertEqual(login_response.status_code, 200)
+
+        api_url = api_response.wsgi_request.build_absolute_uri(reverse("healthcheck"))
+        login_url = login_response.wsgi_request.build_absolute_uri(reverse("login"))
+
+        self.assertEqual(urlsplit(api_url).netloc, urlsplit(login_url).netloc)
+
+    def test_settings_configure_single_wsgi_server_with_whitenoise(self):
+        self.assertEqual(settings.WSGI_APPLICATION, "socialdistribution.wsgi.application")
+        self.assertIn("whitenoise.middleware.WhiteNoiseMiddleware", settings.MIDDLEWARE)
+        self.assertTrue(bool(settings.STATIC_ROOT))
+
+    def test_procfile_declares_single_web_process(self):
+        procfile_path = Path(settings.BASE_DIR) / "Procfile"
+        self.assertTrue(procfile_path.exists())
+        lines = [line.strip() for line in procfile_path.read_text().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("web:"))
 
 
 class AuthorModelTests(TestCase):

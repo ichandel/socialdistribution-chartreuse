@@ -327,3 +327,13 @@ Example like object response:
   - top-level arrays in `author_data`
   - nested arrays inside `author_data`
 - This keeps the schema compatible with the project requirement to avoid array storage patterns in database fields.
+
+## Deployment Architecture Notes (US-64)
+
+- The node is served by a single Django WSGI application (`socialdistribution.wsgi.application`).
+- API and browser UI are routed through the same server and host:
+  - API paths under `/api/...`
+  - UI/auth paths such as `/accounts/...`, `/authors/...`, `/entries/...`, `/stream/`
+- Static files are served by the same service using WhiteNoise middleware.
+- Deployment process configuration declares one web process in `Procfile`:
+  - `web: gunicorn socialdistribution.wsgi --log-file -`
