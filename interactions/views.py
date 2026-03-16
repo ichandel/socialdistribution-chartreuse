@@ -17,17 +17,16 @@ from .models import Comment, Like
 
 
 def _resolve_entry(author_serial, entry_serial):
-    """Return the Entry identified by entry_serial, or None if not found.
+    """Return the Entry for (author_serial, entry_serial), or None if missing.
 
-    author_serial is accepted for routing consistency but the entry pk uniquely
-    identifies the entry, so we look up by pk only (matching the REST spec where
-    the serial is the entry's primary key).
+    The route includes both author and entry serial, so we verify ownership
+    instead of resolving by entry id alone.
     """
     try:
         entry_id = int(entry_serial)
     except (ValueError, TypeError):
         return None
-    return Entry.objects.filter(id=entry_id).first()
+    return Entry.objects.filter(id=entry_id, author_id=author_serial).first()
 
 
 def _can_view_entry(entry, requester_author):
