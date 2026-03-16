@@ -2,7 +2,7 @@ from datetime import timedelta
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -669,6 +669,58 @@ class FriendsOnlyEntryAccessTests(TestCase):
         self.client.login(username="stranger_user", password="p3")
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
+
+# I, Ishaan Chandel, used ChatGPT to figure out how to test for the presence of an entry in the Django
+# Admin Panel UI, as well as how to run the test when faced with whitenoise static file errors, resulting in
+# the below decorator and test class. https://chatgpt.com/, March 14, 2025 "How can I test the presence of
+# an object in Django's built-in Admin Panel UI?"
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class DeletedEntryAdminPanelTests(TestCase):
+    """ US-34: As an author, I don't want anyone except the node admin to see my deleted entries. """
+    def setUp(self):
+        user_model = get_user_model()
+        self.author_user = user_model.objects.create_user(
+            username="deletedentryowner",
+            password="aStrongPassword!23",
+        )
+        self.author = Author.objects.get(user=self.author_user)
+        self.entry = Entry.objects.create(
+            author=self.author,
+            title="deleted entry",
+            content="node admins should see this",
+            visibility="PUBLIC",
+            is_deleted=True,
+        )
+        self.admin_user = user_model.objects.create_superuser(
+            username="nodeadmin",
+            email="admin@example.com",
+            password="anAdminPass!23",
+        )
+
+    def test_deleted_entry_is_visible_in_django_admin_ui(self):
+        self.client.force_login(self.admin_user)
+
+        # gets response for Django Admin Panel entries
+        changelist_response = self.client.get(reverse("admin:entries_entry_changelist"))
+        self.assertEqual(changelist_response.status_code, 200)
+        self.assertContains(changelist_response, "deleted entry")
+        self.assertContains(changelist_response, "deleted")
+
+        # gets response for Django Admin Panel entry's specific view page
+        change_response = self.client.get(
+            reverse("admin:entries_entry_change", args=[self.entry.id])
+        )
+        self.assertEqual(change_response.status_code, 200)
+        self.assertContains(change_response, "deleted entry")
+        self.assertContains(change_response, 'name="is_deleted"')
+
 class EntryApiTests(TestCase):
     def setUp(self):
         user_model = get_user_model()

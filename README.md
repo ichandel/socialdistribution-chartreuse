@@ -93,7 +93,7 @@ AI-assisted areas included:
 All AI-suggested code was reviewed, manually tested in the browser, and edited before submission.
 
 
-Members who used AI tools such as Cursor, ChatGPT, Claude etc.:
+Members who used AI tools such as Cursor, ChatGPT, Claude, etc.:
 - Mohammed Al Robiay
 - Ishaan Chandel
 - Ayub Ali
