@@ -797,6 +797,42 @@ class EntryApiTests(TestCase):
         entry.refresh_from_db()
         self.assertTrue(entry.is_deleted)
 
+    def test_entry_detail_contains_share_url_for_public_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Share me",
+            content="shareable",
+            visibility="PUBLIC",
+        )
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        expected_url = f"http://testserver/entries/{entry.pk}/"
+        self.assertContains(response, expected_url)
+        self.assertContains(response, "copy-link-btn")
+
+    def test_entry_detail_contains_share_url_for_unlisted_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Unlisted share",
+            content="unlisted shareable",
+            visibility="UNLISTED",
+        )
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "copy-link-btn")
+
+    def test_entry_detail_has_no_share_button_for_friends_only_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Friends share",
+            content="friends only",
+            visibility="FRIENDS",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "copy-link-btn")
+
     def test_non_owner_cannot_modify_entry_via_api(self):
         entry = Entry.objects.create(
             author=self.owner,

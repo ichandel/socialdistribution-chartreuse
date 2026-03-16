@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.utils import OperationalError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from authors.models import Author
 from follows.models import FollowRequest, are_friends
@@ -192,10 +193,12 @@ def entry_detail(request, pk):
     if not _can_view_entry(request, entry, author):
         raise Http404("Entry not found.")
 
+    entry_url = request.build_absolute_uri(reverse("entry-detail", args=[entry.pk]))
     context = {
         "entry": entry,
         "author": author,
         "author_fqid": author.fqid if author else "",
         "entry_fqid": _entry_fqid(entry),
+        "entry_url": entry_url,
     }
     return render(request, "entries/detail.html", context)
