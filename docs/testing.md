@@ -128,7 +128,7 @@ python manage.py test
     - comments/likes create/list
 
 - **US-65 (Deleted entries stay in DB; removed from UI and API):**
-  - test_deleted_entry_detail_returns_not_found_via_api deletes an entry via DELETE /api/authors/{author_id}/entries/{entry_id}(expects 204) then verifies the entry detail endpoint returns 404 (deleted entries are hidden from the API)
+  - test_deleted_entry_detail_returns_not_found_via_api deletes an entry via DELETE /api/authors/{author_id}/entries/{entry_id} (expects 204) then verifies the entry detail endpoint returns 404 (deleted entries are hidden from the API)
   - test_deleted_entry_is_hidden_from_author_entries_list_api deletes one entry, calls the author’s entries list endpoint, and confirms the deleted entry is not present in the returned src list while a non-deleted entry is present
 
 - **US-66 (UI only communicates with this node's server):**
