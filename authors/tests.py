@@ -542,17 +542,77 @@ class RegistrationViewTests(TestCase):
 
     def test_register_creates_user_and_author(self):
         response = self.client.post(
-            reverse("register"),
-            {
+            reverse("register"), {
                 "username": "newuser",
                 "password1": "ComplexPass123!",
                 "password2": "ComplexPass123!",
             },
         )
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(get_user_model().objects.filter(username="newuser").exists())
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "awaiting approval")
         user = get_user_model().objects.get(username="newuser")
+        self.assertFalse(user.is_active)
         self.assertTrue(Author.objects.filter(user=user).exists())
+
+class RegistrationApprovalTests(TestCase):
+    """US-54: Node admin can require approval before new users can access the node.
+    Some test cases and code here was derived using ChatGPT 5.2. 'What are some test cases for this user story? *User story*'
+    https://chatgpt.com/ March 16, 2026, Ishaan Chandel"""
+
+    def test_registered_user_is_inactive_pending_approval(self):
+        # successful registration creates an inactive user and shows a pending message
+        response = self.client.post(
+            reverse("register"), {
+                "username": "pending_user",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "awaiting approval")
+        user = get_user_model().objects.get(username="pending_user")
+        self.assertFalse(user.is_active)
+
+    def test_inactive_user_cannot_login(self):
+        # a user whose account has not been approved cannot log in
+        user = get_user_model().objects.create_user(
+            username="blocked_user",
+            password="ComplexPass123!",
+            is_active=False,
+        )
+        response = self.client.post(
+            "/accounts/login/",
+            {"username": "blocked_user", "password": "ComplexPass123!"},
+        )
+        # Django's ModelBackend refuses inactive users; the login page re-renders (200).
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_admin_can_approve_author(self):
+        # node admin can approve a pending author through Django Admin Panel
+        user_model = get_user_model()
+        admin_user = user_model.objects.create_superuser(
+            username="approver_admin",
+            password="AdminPass123!",
+        )
+        pending_user = user_model.objects.create_user(
+            username="to_approve",
+            password="ComplexPass123!",
+            is_active=False,
+        )
+        pending_author = Author.objects.get(user=pending_user)
+
+        self.client.force_login(admin_user)
+        self.client.post(
+            reverse("admin:authors_author_changelist"), {
+                "action": "approve_authors",
+                "_selected_action": [str(pending_author.id)],
+            },
+        )
+
+        pending_user.refresh_from_db()
+        self.assertTrue(pending_user.is_active)
+
 
 class UserStory33NetworkTests(TestCase):
     def setUp(self):
