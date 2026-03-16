@@ -25,6 +25,7 @@ python manage.py test
 - Health check endpoint response.
 - Author identity model behavior (`fqid` and `page` stability).
 - Single-author API response shape.
+- Csrf-failure test to check if csrf token failure page is shown to users on slim chance that session authentication is out of sync.
 - **US-16 (multiple authors on node):**
   - Author list API: empty list, returns authors, pagination (`page`/`size`), invalid params (400), method not allowed (405).
   - Author update API (PUT): owner can update (200), other user gets 403, unauthenticated gets 401, invalid JSON gets 400.

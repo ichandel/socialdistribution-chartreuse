@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from django.test import Client
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -612,6 +613,21 @@ class RegistrationApprovalTests(TestCase):
 
         pending_user.refresh_from_db()
         self.assertTrue(pending_user.is_active)
+
+class CsrfFailureViewTests(TestCase):
+    def test_register_without_csrf_shows_friendly_page(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(
+            reverse("register"), {
+                "username": "tokenless_user",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Please refresh and try again", status_code=403)
+        self.assertContains(response, "Back to register", status_code=403)
+        self.assertContains(response, "Go to sign in", status_code=403)
 
 
 class UserStory33NetworkTests(TestCase):

@@ -33,7 +33,7 @@
 | US-31 | As an author, I want everyone to see my public entries in their stream. | [x] | Mohammed Al Robiay | dev |
 | US-32 | As an author, I want everyone to be able to see my public and unlisted entries, if they have a link to it. | [X] | Mohammed Al Robiay | dev |
 | US-33 | As an author, I don't anyone who isn't a friend to be able to see my friends-only entries and images, so I can feel safe about writing. | [x] | Ishaan Chandel | dev |
-| US-34 | As an author, I don't want anyone except the node admin to see my deleted entries. | [-] | Ishaan Chandel |  |
+| US-34 | As an author, I don't want anyone except the node admin to see my deleted entries. | [x] | Ishaan Chandel | dev |
 | US-35 | As an author, entries I create should always be visible to me until they are deleted, so I can find them to edit them or review them or get the link or whatever I want to do with them. | [x] | Mohammed Al Robiay | dev |
 | US-36 | As a reader, I can get a link to a public or unlisted entry, so I can send it to my friends over email, discord, slack, etc. | [-] | Subhan Noor |  |
 | US-37 | As a node admin, I want to push images to users on other nodes, so that they are visible by users of other nodes. (Part 3-5 only) |  |  |  |
@@ -52,8 +52,8 @@
 | US-50 | As an author, when someone sends me a public entry I want to see the likes, so I can tell if it's good or not. | [-] | Subhan Noor |  |
 | US-51 | As an author, comments on my friends-only entries are visible only to my friends and the comment's author. | [-] | Subhan Noor |  |
 | US-52 | As a node admin, images can be hosted on my node, so that my users can use them in their CommonMark entries. | [-] | Ishaan Chandel |  |
-| US-53 | As a node admin, I want to be able to add, modify, and delete authors, to fix problems or remove unwanted users. | [-] | Ishaan Chandel |  |
-| US-54 | As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots. | [-] | Ishaan Chandel |  |
+| US-53 | As a node admin, I want to be able to add, modify, and delete authors, to fix problems or remove unwanted users. | [x] | Ishaan Chandel | dev |
+| US-54 | As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots. | [x] | Ishaan Chandel | dev |
 | US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. (Part 3-5 only) |  |  |  |
 | US-56 | As a node admin, I want a RESTful interface for most operations, so that I can connect to other nodes and allow my users to use alternate clients other than the web frontend. | [x] | Ayub Ali | dev |
 | US-57 | As a node admin, I want to be able to add nodes to share with. (Part 3-5 only) |  |  |  |
@@ -64,7 +64,7 @@
 | US-62 | As a node admin, I want everything to be stored in a well-indexed relational database, so that my website is snappy, and I can write SQL to fix things if I need to, make backups, etc... | [x] | Ayub Ali | dev |
 | US-63 | As a node admin, I don't want arrays to be stored in database fields, so that my node won't get slower over time. | [x] | Ayub Ali | dev |
 | US-64 | As a node admin, I don't want to have separate frontend and backend web servers, so I don't have to manage two web servers/services. | [x] | Ayub Ali | dev |
-| US-65 | As a node admin, I want deleted entries stay in the database and only be removed from the UI and API, so I can see what was deleted. | [-] | Ishaan Chandel |  |
+| US-65 | As a node admin, I want deleted entries stay in the database and only be removed from the UI and API, so I can see what was deleted. | [x] | Ishaan Chandel | dev |
 | US-66 | As a node admin, I want my node's UI to only communicate with my nodes web server, so I can prevent XSS. | [x] | Ayub Ali | dev |
 | US-67 | As a node admin, I want the API objects (authors, entries, etc.) to be identified by their full URL, to prevent collisions with other node's numbering schemes. (Part 3-5 only) |  |  |  |
 
