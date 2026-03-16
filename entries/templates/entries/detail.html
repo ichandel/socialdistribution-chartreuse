@@ -35,8 +35,8 @@
                 {{ entry|render_entry_content }}
             </div>
         {% endif %}
-        {% if entry.image %}
-            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
+        {% if entry.has_image %}
+            <img class="entry-image" src="{{ entry_image_url }}" alt="{{ entry.title }}">
         {% endif %}
         <div class="entry-actions" style="margin-top: 0.75rem;">
             <button type="button" id="entry-like-button" class="like-heart-button">♡ 0</button>

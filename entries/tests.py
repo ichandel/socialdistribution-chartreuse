@@ -79,6 +79,87 @@ class EntryBrowserFlowTests(TestCase):
             Entry.objects.filter(author=self.author, title="Image entry").exists()
         )
 
+    def test_image_entry_shows_hosted_url_and_markdown_snippet(self):
+        self.client.login(username="entryuser", password="entrypass123")
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "hosted.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Hosted image",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image=image_file,
+        )
+
+        response = self.client.get(reverse("entry-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Hosted image URL")
+        expected_url = f"http://testserver{reverse('entry-image', args=[entry.id])}"
+        self.assertContains(response, expected_url)
+        self.assertContains(response, f"![Hosted image]({expected_url})")
+
+    def test_friends_image_requires_friend_visibility_allowance(self):
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "friends.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Friends image",
+            content="",
+            content_type="image/png",
+            visibility="FRIENDS",
+            image=image_file,
+        )
+
+        image_url = reverse("entry-image", args=[entry.id])
+
+        anonymous_response = self.client.get(image_url)
+        self.assertEqual(anonymous_response.status_code, 404)
+
+        viewer_user = get_user_model().objects.create_user(
+            username="friends_viewer",
+            password="viewerpass123",
+        )
+        viewer_author = Author.objects.get(user=viewer_user)
+
+        self.client.login(username="friends_viewer", password="viewerpass123")
+        not_friend_response = self.client.get(image_url)
+        self.assertEqual(not_friend_response.status_code, 404)
+
+        FollowRequest.objects.create(
+            actor=viewer_author,
+            object=self.author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        one_way_response = self.client.get(image_url)
+        self.assertEqual(one_way_response.status_code, 404)
+
+        FollowRequest.objects.create(
+            actor=self.author,
+            object=viewer_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        friend_response = self.client.get(image_url)
+        self.assertEqual(friend_response.status_code, 200)
+        self.assertEqual(friend_response["Content-Type"], "image/png")
+
     def test_plain_text_entry_rejects_image_upload(self):
         self.client.login(username="entryuser", password="entrypass123")
         from PIL import Image
@@ -401,7 +482,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertFalse(bool(entry.image))
+        self.assertFalse(entry.has_image)
         self.assertEqual(entry.content_type, "text/plain")
 
     def test_author_can_edit_image_entry_without_reuploading_image(self):
@@ -437,7 +518,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertTrue(bool(entry.image))
+        self.assertTrue(entry.has_image)
         self.assertEqual(entry.title, "Retitled image post")
 
     def test_switching_image_entry_to_markdown_removes_existing_image(self):
@@ -473,7 +554,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertFalse(bool(entry.image))
+        self.assertFalse(entry.has_image)
         self.assertEqual(entry.content_type, "text/markdown")
         self.assertEqual(entry.content, "**hello**")
 

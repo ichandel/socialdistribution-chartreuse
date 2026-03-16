@@ -6,6 +6,7 @@ from binascii import Error as BinasciiError
 from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 from authors.models import Author
@@ -86,8 +87,10 @@ def _entry_web_for_path(request, author_serial, entry_serial):
 
 def _author_payload(request, author):
     profile_image = ""
-    if author.profile_image:
-        profile_image = request.build_absolute_uri(author.profile_image.url)
+    if author.has_profile_image:
+        profile_image = request.build_absolute_uri(
+            reverse("author-profile-image", args=[author.id])
+        )
     return {
         "type": "author",
         "id": author.fqid,

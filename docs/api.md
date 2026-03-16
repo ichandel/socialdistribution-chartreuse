@@ -94,7 +94,10 @@ Example response:
 - **Method**: `PUT`
 - **Purpose**: Update the authenticated author's own profile. Only the profile owner can update.
 - **Authentication**: Required; must be the author's user.
-- **Request body (JSON)**: Optional fields — `displayName`, `description`, `github`, `profileImage` (string URL). Only provided fields are updated.
+- **Request body (JSON)**: Optional fields — `displayName`, `description`, `github`, `profileImage`.
+  - `profileImage` upload/update is done through `/profile/edit/` multipart form.
+  - Sending `"profileImage": ""` clears the existing profile image.
+  - Only provided fields are updated.
 
 Example request:
 
@@ -128,6 +131,16 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Purpose**: (US-16) Public page listing all authors on this node. Links to each author's profile page.
 - **Authentication**: None
 
+### Author Profile Image
+
+- **URL**: `/authors/{AUTHOR_ID}/image/`
+- **Method**: `GET`
+- **Purpose**: Return the author's profile image bytes from database-backed storage.
+- **Authentication**: None
+- **Status codes**: 200 success, 404 if no profile image exists
+
+This URL is used for `profileImage` fields returned by author-related API payloads.
+
 ### Browser Entry Management
 
 - **URL**: `/entries/`
@@ -158,6 +171,18 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Purpose**: Soft-delete an existing local entry owned by the logged-in author.
 - **Authentication**: Session login required
 - **Access rule**: only owner can delete
+
+### Entry Image
+
+- **URL**: `/entries/{ENTRY_ID}/image/`
+- **Method**: `GET`
+- **Purpose**: Return image bytes for an entry from database-backed storage.
+- **Authentication**: Depends on entry visibility rules
+- **Access rule**:
+  - `PUBLIC` and `UNLISTED`: accessible by direct URL
+  - `FRIENDS`: accessible only to owner and mutual followers
+  - deleted entries: not accessible
+- **Status codes**: 200 success, 404 if missing or access denied
 
 ### Entries API (local authoring)
 
@@ -201,6 +226,10 @@ Example create response:
 - **Authentication**:
   - `GET`: none for public/unlisted, restricted for friends-only
   - `PUT`/`DELETE`: session login required, must match owner
+
+Image URL note:
+
+- When an entry includes an image, the `image` field contains the corresponding `/entries/{ENTRY_ID}/image/` URL.
 
 ### Browser Stream Page
 

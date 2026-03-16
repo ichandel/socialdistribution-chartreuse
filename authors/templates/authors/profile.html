@@ -5,8 +5,8 @@
 {% block content %}
     <section class="card">
         <div class="profile-header">
-            {% if author.profile_image %}
-                <img class="avatar" src="{{ author.profile_image.url }}" alt="{{ author.display_name }} profile image">
+            {% if author.has_profile_image %}
+                <img class="avatar" src="{% url 'author-profile-image' author.id %}" alt="{{ author.display_name }} profile image">
             {% else %}
                 <div class="avatar avatar-fallback" aria-hidden="true">{{ author.display_name|first|upper }}</div>
             {% endif %}
