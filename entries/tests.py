@@ -670,7 +670,7 @@ class FriendsOnlyEntryAccessTests(TestCase):
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
 
-# I, Ishaan Chandel, used ChatGPT to figure out how to test for the presence of an entry in the Django
+# I, Ishaan Chandel, used ChatGPT 5.2 to figure out how to test for the presence of an entry in the Django
 # Admin Panel UI, as well as how to run the test when faced with whitenoise static file errors, resulting in
 # the below decorator and test class. This includes code snippets. Any AI-assited code was reviewed, manually tested
 # , and edited before submission.
@@ -849,6 +849,52 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 204)
         entry.refresh_from_db()
         self.assertTrue(entry.is_deleted)
+
+    # checks if deleted entry is hidden from api
+    def test_deleted_entry_detail_returns_not_found_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted entry",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        detail_response = self.client.get(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(detail_response.status_code, 404)
+
+    # checks if deleted entry is hidden from author's entries list
+    def test_deleted_entry_is_hidden_from_author_entries_list_api(self):
+        visible_entry = Entry.objects.create(
+            author=self.owner,
+            title="visible",
+            content="x",
+            visibility="PUBLIC",
+        )
+        hidden_entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{hidden_entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        response = self.client.get(self.entries_url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        titles = [entry["title"] for entry in data["src"]]
+        self.assertIn(visible_entry.title, titles)
+        self.assertNotIn(hidden_entry.title, titles)
 
     def test_entry_detail_contains_share_url_for_public_entry(self):
         entry = Entry.objects.create(
