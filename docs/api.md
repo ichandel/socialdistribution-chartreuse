@@ -215,11 +215,54 @@ Example create response:
   - sorted newest first
 - **Authentication**: Session login required
 
-### Follow (US-09, US-12)
+### Follow (US-09, US-12, US-46)
 
 **GET** `/api/authors/{AUTHOR_ID}/followers/` — who follows this author. Paginated like author list (`page`, `size`). Response: `{"type": "authors", "authors": [...]}`. 200, 400 bad params, 404 no author, 405.
 
+**GET** `/api/authors/{AUTHOR_ID}/followers/{FOREIGN_AUTHOR_ID}/` — check if a specific foreign author is following this author. Returns 200 with the foreign author's JSON object if they are a follower, or 404 if they are not.
+
+Example request:
+`GET /api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/followers/70931b83-3d82-4613-801e-61ee0ecd6d00/`
+
+Example response:
+
+```json
+{
+  "type": "author",
+  "id": "[http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)",
+  "host": "[http://127.0.0.1:8000/](http://127.0.0.1:8000/)",
+  "displayName": "testuser69",
+  "github": "",
+  "profileImage": "",
+  "page": "[http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)"
+}
+```
+
 **GET** `/api/authors/{AUTHOR_ID}/following/` — who this author follows. Same pagination and shape.
+
+**GET** `/api/authors/{AUTHOR_ID}/friends/` — list mutual friends (authors who follow this author, and who this author also follows back). Paginated like author list (`page`, `size`). Response: `{"type": "authors", "authors": [...]}`. 200, 400 bad params, 404 no author, 405.
+
+Example request:
+`GET /api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/friends/?page=1&size=10`
+
+Example response:
+
+```json
+{
+  "type": "authors",
+  "authors": [
+    {
+      "type": "author",
+      "id": "[http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)",
+      "host": "[http://127.0.0.1:8000/](http://127.0.0.1:8000/)",
+      "displayName": "testuser69",
+      "github": "",
+      "profileImage": "",
+      "page": "[http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)"
+    }
+  ]
+}
+```
 
 **POST** `/api/authors/{AUTHOR_ID}/follow/` — send follow request (auth required). Creates PENDING; if already PENDING/APPROVED returns 200. If was DENIED, re-opens as PENDING. Body empty. Response 201: `{"type": "follow", "status": "pending"}`; 200: `"status": "following"` or `"pending"`. 400 can't follow yourself, 401, 404, 405.
 

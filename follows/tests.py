@@ -436,3 +436,39 @@ class ProfileFollowUnfollowTests(TestCase):
                 status=FollowRequest.STATUS_APPROVED,
             ).exists()
         )
+
+class FriendsAndCheckFollowerApiTests(TestCase):
+    def setUp(self):
+        self.user_a = _make_author("user_a", "p")
+        self.user_b = _make_author("user_b", "p")
+        self.user_c = _make_author("user_c", "p")
+        
+        FollowRequest.objects.create(actor=self.user_a, object=self.user_b, status=FollowRequest.STATUS_APPROVED)
+        FollowRequest.objects.create(actor=self.user_b, object=self.user_a, status=FollowRequest.STATUS_APPROVED)
+        
+        FollowRequest.objects.create(actor=self.user_c, object=self.user_a, status=FollowRequest.STATUS_APPROVED)
+
+    def test_get_friends_list_returns_only_mutuals(self):
+        response = self.client.get(
+            reverse("api-friends", args=[self.user_a.id]) + "?page=1&size=10"
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "authors")
+        self.assertEqual(len(data["authors"]), 1)
+        self.assertEqual(data["authors"][0]["displayName"], "User_b")
+
+    def test_check_follower_returns_200_when_following(self):
+        response = self.client.get(
+            reverse("api-check-follower", args=[self.user_a.id, self.user_c.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["displayName"], "User_c")
+
+    def test_check_follower_returns_404_when_not_following(self):
+        response = self.client.get(
+            reverse("api-check-follower", args=[self.user_c.id, self.user_a.id])
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"], "Not a follower")
