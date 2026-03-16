@@ -35,6 +35,7 @@ python manage.py test
   - `/profile/` redirects to the user's author page
   - `/profile/edit/` requires login
   - logged-in author can edit name, description, GitHub, and upload/replace profile image
+  - edited profile images are updated in db author image fields and served via `/authors/{author_id}/image/` with correct image content type
   
 - Browser entry management:
   - login required for `/entries/` and `/entries/new/`
@@ -49,6 +50,16 @@ python manage.py test
     - entry collection API returns visible entries
     - owner can update and soft-delete via `PUT`/`DELETE /api/authors/{author_id}/entries/{entry_id}`
     - non-owner cannot modify via API
+
+- **US-52 (images hosted on node for CommonMark entries):**
+  - supports image entries (`content_type=image/*`) with upload
+  - entries page/stream shows hosted image URL and copyable markdown snippet (`![Hosted image](...)`) (can be removed later for compatability with other nodes, mainly for easy access during demo right now)
+  - friends-only image endpoint access is enforced at `/entries/{entry_id}/image/`:
+    - anonymous users get `404`
+    - non-friends and one-way followers get `404`
+    - mutual friends get `200` and image content type
+  - plain-text entries reject image uploads
+  - removing an image, keeping an existing image without re-upload, and switching image entries to markdown
   
 - Browser stream page:
   - login required for `/stream/`
@@ -216,3 +227,11 @@ US-66 validation checks:
 ```bash
 python manage.py test authors.tests.UiSameOriginSecurityTests
 ```
+
+## Latest suite run snapshot (March 16, 2026)
+
+- `python manage.py test authors` -> Ran 54 tests, OK
+- `python manage.py test entries` -> Ran 47 tests, OK
+- `python manage.py test interactions` -> Ran 40 tests, OK
+- `python manage.py test follows` -> Ran 34 tests, OK
+- `python manage.py test` -> Ran 175 tests, OK
