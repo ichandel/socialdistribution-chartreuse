@@ -2,7 +2,7 @@ from datetime import timedelta
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -669,6 +669,59 @@ class FriendsOnlyEntryAccessTests(TestCase):
         self.client.login(username="stranger_user", password="p3")
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
+
+# I, Ishaan Chandel, used ChatGPT 5.2 to figure out how to test for the presence of an entry in the Django
+# Admin Panel UI, as well as how to run the test when faced with whitenoise static file errors, resulting in
+# the below decorator and test class. This includes code snippets. Any AI-assisted code was reviewed, manually tested
+# , and edited before submission.
+# https://chatgpt.com/, March 14, 2026 "How can I test the presence of an object in Django's built-in Admin Panel UI?"
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class DeletedEntryAdminPanelTests(TestCase):
+    """ US-34: As an author, I don't want anyone except the node admin to see my deleted entries. """
+    def setUp(self):
+        user_model = get_user_model()
+        self.author_user = user_model.objects.create_user(
+            username="deletedentryowner",
+            password="aStrongPassword!23",
+        )
+        self.author = Author.objects.get(user=self.author_user)
+        self.entry = Entry.objects.create(
+            author=self.author,
+            title="deleted entry",
+            content="node admins should see this",
+            visibility="PUBLIC",
+            is_deleted=True,
+        )
+        self.admin_user = user_model.objects.create_superuser(
+            username="nodeadmin",
+            email="admin@example.com",
+            password="anAdminPass!23",
+        )
+
+    def test_deleted_entry_is_visible_in_django_admin_ui(self):
+        self.client.force_login(self.admin_user)
+
+        # gets response for Django Admin Panel entries
+        changelist_response = self.client.get(reverse("admin:entries_entry_changelist"))
+        self.assertEqual(changelist_response.status_code, 200)
+        self.assertContains(changelist_response, "deleted entry")
+        self.assertContains(changelist_response, "deleted")
+
+        # gets response for Django Admin Panel entry's specific view page
+        change_response = self.client.get(
+            reverse("admin:entries_entry_change", args=[self.entry.id])
+        )
+        self.assertEqual(change_response.status_code, 200)
+        self.assertContains(change_response, "deleted entry")
+        self.assertContains(change_response, 'name="is_deleted"')
+
 class EntryApiTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -796,6 +849,52 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 204)
         entry.refresh_from_db()
         self.assertTrue(entry.is_deleted)
+
+    # checks if deleted entry is hidden from api
+    def test_deleted_entry_detail_returns_not_found_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted entry",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        detail_response = self.client.get(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(detail_response.status_code, 404)
+
+    # checks if deleted entry is hidden from author's entries list
+    def test_deleted_entry_is_hidden_from_author_entries_list_api(self):
+        visible_entry = Entry.objects.create(
+            author=self.owner,
+            title="visible",
+            content="x",
+            visibility="PUBLIC",
+        )
+        hidden_entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{hidden_entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        response = self.client.get(self.entries_url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        titles = [entry["title"] for entry in data["src"]]
+        self.assertIn(visible_entry.title, titles)
+        self.assertNotIn(hidden_entry.title, titles)
 
     def test_entry_detail_contains_share_url_for_public_entry(self):
         entry = Entry.objects.create(

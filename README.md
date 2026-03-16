@@ -92,8 +92,17 @@ AI-assisted areas included:
 
 All AI-suggested code was reviewed, manually tested in the browser, and edited before submission.
 
+I, Ishaan Chandel, used ChatGPT as a development aid for brainstorming, drafting code/templates/tests and debugging.
 
-Members who used AI tools such as Cursor, ChatGPT, Claude etc.:
+AI-assisted areas included:
+
+- `entries/tests`
+- shared templates and docs (`templates/`, `docs/`)
+
+All AI-suggested code was reviewed, manually tested, and edited before submission.
+
+
+Members who used AI tools such as Cursor, ChatGPT, Claude, etc.:
 - Mohammed Al Robiay
 - Ishaan Chandel
 - Ayub Ali

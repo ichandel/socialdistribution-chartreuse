@@ -100,6 +100,10 @@ python manage.py test
   - comment-like `object` field is stored/returned as full comment FQID (`/commented/{serial}`)
   - inbox accepts remote likes that target comment FQIDs via Basic auth
 
+- **US-34 (Only node admin can see deleted entries):**
+  - @override_settings(STORAGES=...) forces StaticFilesStorage during this test class so Django Admin pages can render without a missing staticfiles manifest error, only lasts for this test
+  - test_deleted_entry_is_visible_in_django_admin_ui logs in as a superuser and verifies the soft-deleted entry appears in the admin changelist (admin:entries_entry_changelist) and is accessible via the admin change page (admin:entries_entry_change), confirming node admins (Django Admins) can view deleted entries through Django Admin Panel
+
 - **US-62 (well-indexed relational database):**
   - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors
   - migration-backed indexes are created for stream/feed sorting, follower/following status checks, and interaction lookups by object/author
@@ -122,6 +126,10 @@ python manage.py test
     - entries list/create/read/update/delete
     - follows send/list requests
     - comments/likes create/list
+
+- **US-65 (Deleted entries stay in DB; removed from UI and API):**
+  - test_deleted_entry_detail_returns_not_found_via_api deletes an entry via DELETE /api/authors/{author_id}/entries/{entry_id} (expects 204) then verifies the entry detail endpoint returns 404 (deleted entries are hidden from the API)
+  - test_deleted_entry_is_hidden_from_author_entries_list_api deletes one entry, calls the author’s entries list endpoint, and confirms the deleted entry is not present in the returned src list while a non-deleted entry is present
 
 - **US-66 (UI only communicates with this node's server):**
   - security-header test verifies `Content-Security-Policy` includes `connect-src 'self'`
