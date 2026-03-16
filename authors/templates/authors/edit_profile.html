@@ -31,7 +31,7 @@
                 {{ form.profile_image.label_tag }}
                 {{ form.profile_image }}
                 {{ form.profile_image.errors }}
-                {% if author.profile_image %}
+                {% if author.has_profile_image %}
                     <span class="muted">Choose a new file to replace your current image.</span>
                 {% endif %}
             </p>

@@ -514,7 +514,11 @@ class AuthorProfilePageTests(TestCase):
         self.assertEqual(author.display_name, "Edited Name")
         self.assertEqual(author.description, "New profile description")
         self.assertEqual(author.github, "https://github.com/editme")
-        self.assertTrue(bool(author.profile_image))
+        self.assertTrue(author.has_profile_image)
+
+        image_response = self.client.get(reverse("author-profile-image", args=[author.id]))
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response["Content-Type"], "image/png")
 
     def test_edit_profile_requires_login(self):
         response = self.client.get(reverse("author-edit-profile"))

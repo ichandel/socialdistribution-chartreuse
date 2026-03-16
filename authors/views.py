@@ -1,10 +1,12 @@
 import json
+from mimetypes import guess_type
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from follows.models import FollowRequest, are_friends
 from entries.models import Entry
@@ -20,8 +22,10 @@ def healthcheck(_request):
 def _author_to_json(request, author):
     """Build the API JSON object for one author. Used by author_detail and author_list."""
     profile_image_url = ""
-    if author.profile_image:
-        profile_image_url = request.build_absolute_uri(author.profile_image.url)
+    if author.has_profile_image:
+        profile_image_url = request.build_absolute_uri(
+            reverse("author-profile-image", args=[author.id])
+        )
     return {
         "type": "author",
         "id": author.fqid,
@@ -59,9 +63,8 @@ def author_detail(request, author_id):
         if "github" in data:
             author.github = data["github"] if isinstance(data["github"], str) else ""
         if "profileImage" in data:
-            author.profile_image = (
-                data["profileImage"] if isinstance(data["profileImage"], str) else ""
-            )
+            if not data["profileImage"]:
+                author.clear_profile_image()
         if "description" in data:
             author.description = (
                 data["description"] if isinstance(data["description"], str) else ""
@@ -155,7 +158,11 @@ def edit_profile_page(request):
     if request.method == "POST":
         form = AuthorProfileForm(request.POST, request.FILES, instance=author)
         if form.is_valid():
-            form.save()
+            updated_author = form.save(commit=False)
+            uploaded_profile_image = form.cleaned_data.get("profile_image")
+            if uploaded_profile_image:
+                updated_author.set_profile_image_from_upload(uploaded_profile_image)
+            updated_author.save()
             return redirect("author-profile-page", author_id=author.id)
     else:
         form = AuthorProfileForm(instance=author)
@@ -258,3 +265,16 @@ def api_github_sync(request, author_id):
 
     count = sync_author_github(author)
     return JsonResponse({"synced": count})
+
+# The following function was written with the help of ChatGPT 5.2, "How do I find the content-type of a file?"
+# March 16, 2026 Ishaan Chandel https://chatgpt.com/ 
+def author_profile_image(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+    if not author.has_profile_image:
+        raise Http404("Profile image not found.")
+
+    if author.profile_image_data:
+        content_type = author.profile_image_content_type or guess_type(author.profile_image_name or "")[0] or "application/octet-stream"
+        return HttpResponse(author.profile_image_data, content_type=content_type)
+
+    raise Http404("Profile image not found.")
