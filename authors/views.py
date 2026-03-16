@@ -7,6 +7,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
 
 from follows.models import FollowRequest, are_friends
 from entries.models import Entry
@@ -38,6 +39,7 @@ def _author_to_json(request, author):
     }
 
 
+@csrf_exempt
 def author_detail(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     if request.method == "GET":
