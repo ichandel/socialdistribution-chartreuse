@@ -672,7 +672,7 @@ class FriendsOnlyEntryAccessTests(TestCase):
 
 # I, Ishaan Chandel, used ChatGPT 5.2 to figure out how to test for the presence of an entry in the Django
 # Admin Panel UI, as well as how to run the test when faced with whitenoise static file errors, resulting in
-# the below decorator and test class. This includes code snippets. Any AI-assited code was reviewed, manually tested
+# the below decorator and test class. This includes code snippets. Any AI-assisted code was reviewed, manually tested
 # , and edited before submission.
 # https://chatgpt.com/, March 14, 2026 "How can I test the presence of an object in Django's built-in Admin Panel UI?"
 @override_settings(
