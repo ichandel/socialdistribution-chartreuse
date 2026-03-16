@@ -51,7 +51,7 @@
 | US-49 | As an author, I want to like comments that I can access, so I can show my appreciation. | [x] | Ayub Ali | feature/comments-likes |
 | US-50 | As an author, when someone sends me a public entry I want to see the likes, so I can tell if it's good or not. | [-] | Subhan Noor |  |
 | US-51 | As an author, comments on my friends-only entries are visible only to my friends and the comment's author. | [-] | Subhan Noor |  |
-| US-52 | As a node admin, images can be hosted on my node, so that my users can use them in their CommonMark entries. | [-] | Ishaan Chandel |  |
+| US-52 | As a node admin, images can be hosted on my node, so that my users can use them in their CommonMark entries. | [x] | Ishaan Chandel | dev |
 | US-53 | As a node admin, I want to be able to add, modify, and delete authors, to fix problems or remove unwanted users. | [x] | Ishaan Chandel | dev |
 | US-54 | As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots. | [x] | Ishaan Chandel | dev |
 | US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. (Part 3-5 only) |  |  |  |
