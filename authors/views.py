@@ -173,11 +173,13 @@ def register(request):
             user = form.save(commit=False)
             user.is_active = False
             user.save()
-            return render(request, "registration/register.html", {"form": UserCreationForm(), "pending": True})
+            request.session["register_pending"] = True
+            return redirect("register")
     else:
         form = UserCreationForm()
 
-    return render(request, "registration/register.html", {"form": form})
+    pending = request.session.pop("register_pending", False)
+    return render(request, "registration/register.html", {"form": form, "pending": pending})
 
 
 def author_list(request):

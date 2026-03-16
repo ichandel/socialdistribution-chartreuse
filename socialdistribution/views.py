@@ -1,10 +1,16 @@
 from django.shortcuts import render
 
 
-def csrf_failure(request, reason=""):
+def csrf_failure(
+     request,
+     reason="",
+     template_name="errors/csrf_failure.html",
+     status_code=403,
+     **kwargs,  # on the off chance of extra variables being passed in
+ ):
     return render(
         request,
-        "errors/csrf_failure.html",
+        template_name,
         {"reason": reason},
-        status=403,
+        status=status_code,
     )

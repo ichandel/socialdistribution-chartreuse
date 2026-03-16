@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from django.test import Client
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -549,8 +549,10 @@ class RegistrationViewTests(TestCase):
                 "password2": "ComplexPass123!",
             },
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "awaiting approval")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("register"))
+        pending_page = self.client.get(reverse("register"))
+        self.assertContains(pending_page, "awaiting approval")
         user = get_user_model().objects.get(username="newuser")
         self.assertFalse(user.is_active)
         self.assertTrue(Author.objects.filter(user=user).exists())
@@ -569,10 +571,28 @@ class RegistrationApprovalTests(TestCase):
                 "password2": "ComplexPass123!",
             },
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "awaiting approval")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("register"))
+        pending_page = self.client.get(reverse("register"))
+        self.assertContains(pending_page, "awaiting approval")
         user = get_user_model().objects.get(username="pending_user")
         self.assertFalse(user.is_active)
+
+    def test_pending_message_is_one_time_only(self):
+        self.client.post(
+            reverse("register"),
+            {
+                "username": "one_time_pending",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+
+        first_get = self.client.get(reverse("register"))
+        self.assertContains(first_get, "awaiting approval")
+
+        second_get = self.client.get(reverse("register"))
+        self.assertNotContains(second_get, "awaiting approval")
 
     def test_inactive_user_cannot_login(self):
         # a user whose account has not been approved cannot log in
@@ -582,10 +602,10 @@ class RegistrationApprovalTests(TestCase):
             is_active=False,
         )
         response = self.client.post(
-            "/accounts/login/",
+            settings.LOGIN_URL,
             {"username": "blocked_user", "password": "ComplexPass123!"},
         )
-        # Django's ModelBackend refuses inactive users; the login page re-renders (200).
+        # Refuses inactive users; the login page re-renders (200).
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 

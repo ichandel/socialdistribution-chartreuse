@@ -25,7 +25,7 @@ python manage.py test
 - Health check endpoint response.
 - Author identity model behavior (`fqid` and `page` stability).
 - Single-author API response shape.
-- Csrf-failure test to check if csrf token failure page is shown to users on slim chance that session authentication is out of sync.
+- CSRF failure page behavior (`CsrfFailureViewTests`): when CSRF validation fails (e.g., stale form/session mismatch), users see the custom friendly error page with recovery links.
 - **US-16 (multiple authors on node):**
   - Author list API: empty list, returns authors, pagination (`page`/`size`), invalid params (400), method not allowed (405).
   - Author update API (PUT): owner can update (200), other user gets 403, unauthenticated gets 401, invalid JSON gets 400.
@@ -107,9 +107,15 @@ python manage.py test
 
 - **US-53 (manage author users):**
   - author management handled through Django built-in Admin Panel
-  - tested add, edits, and deleted in AuthorModerationTests in authors/tests.py
-  - tests cover tracking of functionality in Django Admin Panel View
-  - overwrote author deletion to delete coupled user objects when deleted through Django Admin Panel
+  - tested add/edit/delete in `AuthorModerationTests` (`authors/tests.py`)
+  - deleting an author through admin also deletes the linked Django `User` account
+
+- **US-54 (admin approval required for signup):**
+  - registration creates inactive users (`is_active=False`) and still auto-creates linked `Author`
+  - registration uses PRG and shows a pending-approval message after successful signup
+  - pending message is one-time (session flag, removed on next GET)
+  - inactive (unapproved) users cannot authenticate through login view
+  - node admin can approve pending accounts through Django Admin Panel actions
 
 - **US-62 (well-indexed relational database):**
   - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors
