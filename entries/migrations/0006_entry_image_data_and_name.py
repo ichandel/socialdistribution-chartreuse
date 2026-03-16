@@ -8,8 +8,10 @@ def migrate_entry_images_to_db(apps, schema_editor):
         try:
             file_name = (entry.image.name or "").split("/")[-1]
             entry.image.open("rb")
-            image_bytes = entry.image.read()
-            entry.image.close()
+            try:
+                image_bytes = entry.image.read()
+            finally:
+                entry.image.close()
         except Exception:
             continue
 
