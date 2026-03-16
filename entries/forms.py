@@ -4,12 +4,11 @@ from .models import Entry
 
 
 class EntryForm(forms.ModelForm):
+    image = forms.FileField(required=False, widget=forms.FileInput())
+
     class Meta:
         model = Entry
-        fields = ["title", "content", "image", "content_type", "visibility"]
-        widgets = {
-            "image": forms.FileInput(),
-        }
+        fields = ["title", "content", "content_type", "visibility"]
 
     def clean(self):
         cleaned_data = super().clean()
@@ -21,7 +20,7 @@ class EntryForm(forms.ModelForm):
         has_existing_image = bool(
             self.instance
             and self.instance.pk
-            and getattr(self.instance, "image", None)
+            and self.instance.has_image
         )
         uploaded_image = self.files.get("image")
 

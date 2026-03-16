@@ -6,6 +6,8 @@ from .views import (
     follow_requests_list,
     followers_list,
     following_list,
+    friends_list,
+    check_follower,
 )
 
 urlpatterns = [
@@ -15,9 +17,19 @@ urlpatterns = [
         name="api-followers",
     ),
     path(
+        "authors/<uuid:author_id>/followers/<uuid:foreign_author_id>/",
+        check_follower,
+        name="api-check-follower",
+    ),
+    path(
         "authors/<uuid:author_id>/following/",
         following_list,
         name="api-following",
+    ),
+    path(
+        "authors/<uuid:author_id>/friends/",
+        friends_list,
+        name="api-friends",
     ),
     path(
         "authors/<uuid:author_id>/follow/",

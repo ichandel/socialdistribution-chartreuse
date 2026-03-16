@@ -39,10 +39,10 @@
                     {{ form.image }}
                     {{ form.image.errors }}
                 </p>
-                {% if edit_mode and entry.image %}
+                {% if edit_mode and entry.has_image %}
                     <input type="hidden" id="remove-image-flag" name="remove_image" value="0">
                     <div class="entry-actions" id="existing-image-controls">
-                        <a href="{{ entry.image.url }}" target="_blank" rel="noopener">Current image</a>
+                        <a href="{% url 'entry-image' entry.id %}" target="_blank" rel="noopener">Current image</a>
                         <button type="submit" onclick="document.getElementById('remove-image-flag').value='1'" class="link-button danger-link">
                             🗑 Remove image
                         </button>

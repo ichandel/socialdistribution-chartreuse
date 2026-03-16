@@ -2,6 +2,7 @@ import json
 
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
@@ -13,8 +14,10 @@ from .models import Entry
 
 def _author_payload(request, author):
     profile_image = ""
-    if author.profile_image:
-        profile_image = request.build_absolute_uri(author.profile_image.url)
+    if author.has_profile_image:
+        profile_image = request.build_absolute_uri(
+            reverse("author-profile-image", args=[author.id])
+        )
     return {
         "type": "author",
         "id": author.fqid,
@@ -32,8 +35,8 @@ def _entry_fqid(entry):
 
 def _entry_payload(request, entry):
     image_url = ""
-    if entry.image:
-        image_url = request.build_absolute_uri(entry.image.url)
+    if entry.has_image:
+        image_url = request.build_absolute_uri(reverse("entry-image", args=[entry.id]))
     return {
         "type": "entry",
         "id": _entry_fqid(entry),
@@ -85,7 +88,7 @@ def _normalize_entry_data(raw_data):
     return data
 
 
-def _validate_entry_data(data, image):
+def _validate_entry_data(data, image, has_existing_image=False):
     errors = {}
     if not data["title"]:
         errors["title"] = "Title is required."
@@ -99,7 +102,7 @@ def _validate_entry_data(data, image):
     if is_image_type:
         if content:
             errors["content"] = "Content must be empty for image entries."
-        if not image:
+        if not image and not has_existing_image:
             errors["image"] = "Image file is required for image content types."
     else:
         if not content:
@@ -151,13 +154,21 @@ def author_entries(request, author_id):
         if errors:
             return JsonResponse({"errors": errors}, status=400)
 
+        image_data = None
+        image_name = ""
+        if image:
+            image.seek(0)
+            image_data = image.read()
+            image_name = image.name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+
         entry = Entry.objects.create(
             author=author,
             title=data["title"],
             content=(data["content"] or "").strip(),
             content_type=data["content_type"],
             visibility=data["visibility"],
-            image=image,
+            image_data=image_data,
+            image_name=image_name,
             published_at=timezone.now(),
         )
         return JsonResponse(_entry_payload(request, entry), status=201)
@@ -188,7 +199,7 @@ def author_entry_detail(request, author_id, entry_serial):
         if payload is None:
             return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
         data = _normalize_entry_data(payload)
-        errors = _validate_entry_data(data, None)
+        errors = _validate_entry_data(data, None, has_existing_image=entry.has_image)
         if errors:
             return JsonResponse({"errors": errors}, status=400)
 
@@ -196,9 +207,8 @@ def author_entry_detail(request, author_id, entry_serial):
         entry.content = (data["content"] or "").strip()
         entry.content_type = data["content_type"]
         entry.visibility = data["visibility"]
-        if data["content_type"] not in {"image/png", "image/jpeg"} and entry.image:
-            entry.image.delete(save=False)
-            entry.image = None
+        if data["content_type"] not in {"image/png", "image/jpeg"}:
+            entry.clear_image()
         entry.save()
         return JsonResponse(_entry_payload(request, entry))
 

@@ -10,8 +10,8 @@
                 {% for author in authors %}
                     <li class="author-list-item">
                         <a href="{% url 'author-profile-page' author.id %}">
-                            {% if author.profile_image %}
-                                <img class="avatar" src="{{ author.profile_image.url }}" alt="">
+                            {% if author.has_profile_image %}
+                                <img class="avatar" src="{% url 'author-profile-image' author.id %}" alt="">
                             {% else %}
                                 <span class="avatar avatar-fallback" aria-hidden="true">{{ author.display_name|first|upper }}</span>
                             {% endif %}

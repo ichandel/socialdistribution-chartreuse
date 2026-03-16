@@ -27,10 +27,18 @@
                             </form>
                         </div>
                         {% if entry.content %}
-                            <div>{{ entry|render_entry_content }}</div>
+                            <div class="entry-content">{{ entry|render_entry_content }}</div>
                         {% endif %}
-                        {% if entry.image %}
-                            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
+                        {% if entry.has_image %}
+                            <img class="entry-image" src="{% url 'entry-image' entry.id %}" alt="{{ entry.title }}">
+                            <div class="info-box" style="margin-top: 0.7rem;">
+                                <strong>Hosted image URL</strong>
+                                <p style="margin: 0.5rem 0 0.25rem; word-break: break-all;">
+                                    <a href="{% url 'entry-image' entry.id %}" target="_blank" rel="noopener">{{ request.scheme }}://{{ request.get_host }}{% url 'entry-image' entry.id %}</a>
+                                </p>
+                                <p class="muted" style="margin: 0.25rem 0 0.25rem;">CommonMark snippet:</p>
+                                <p style="margin: 0;"><code>![{{ entry.title }}]({{ request.scheme }}://{{ request.get_host }}{% url 'entry-image' entry.id %})</code></p>
+                            </div>
                         {% endif %}
                     </li>
                 {% endfor %}

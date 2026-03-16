@@ -1,7 +1,9 @@
 import base64
 import uuid
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from authors.models import Author
@@ -35,6 +37,55 @@ class DatabaseIndexCoverageTests(TestCase):
         like_indexes = self._index_fields(Like)
         self.assertIn(("object_fqid", "-published"), like_indexes)
         self.assertIn(("local_author", "-published"), like_indexes)
+
+
+class DatabaseNoArrayStorageTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="schema_guard_user",
+            password="StrongPass123!",
+        )
+        self.author = Author.objects.get(user=self.user)
+        self.author.display_name = "Schema Guard"
+        self.author.host = "http://127.0.0.1:8000/"
+        self.author.github = ""
+        self.author.save()
+
+    def test_no_model_uses_arrayfield(self):
+        for model in apps.get_models():
+            for field in model._meta.get_fields():
+                if not hasattr(field, "get_internal_type"):
+                    continue
+                self.assertNotEqual(
+                    field.get_internal_type(),
+                    "ArrayField",
+                    msg=f"{model.__name__}.{field.name} must not be an ArrayField",
+                )
+
+    def test_comment_author_data_rejects_top_level_array(self):
+        with self.assertRaises(ValidationError):
+            Comment.objects.create(
+                id="http://testserver/api/authors/a/commented/bad-array",
+                author_data=[],
+                local_author=self.author,
+                comment="bad author payload",
+                contentType="text/plain",
+                entry_fqid="http://testserver/api/authors/a/entries/1",
+            )
+
+    def test_like_author_data_rejects_nested_arrays(self):
+        with self.assertRaises(ValidationError):
+            Like.objects.create(
+                id="http://testserver/api/authors/a/liked/bad-array",
+                author_data={
+                    "type": "author",
+                    "displayName": "Remote Author",
+                    "roles": ["reader", "writer"],
+                },
+                local_author=self.author,
+                object_fqid="http://testserver/api/authors/a/entries/1",
+            )
 
 
 class InteractionApiTests(TestCase):
@@ -486,3 +537,184 @@ class InteractionApiTests(TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Like.objects.filter(id=like_id).exists())
         self.assertTrue(Like.objects.filter(id=like_id, object_fqid=comment.id).exists())
+
+
+class UserStory50LikesVisibilityTests(TestCase):
+    """US-50: likes on an entry are only visible to viewers who can see that entry."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.owner_user = User.objects.create_user(username="likes_owner", password="p")
+        self.friend_user = User.objects.create_user(username="likes_friend", password="p")
+        self.stranger_user = User.objects.create_user(username="likes_stranger", password="p")
+
+        self.owner = Author.objects.get(user=self.owner_user)
+        self.owner.host = "http://127.0.0.1:8000/"
+        self.owner.save()
+
+        self.friend = Author.objects.get(user=self.friend_user)
+        self.friend.host = "http://127.0.0.1:8000/"
+        self.friend.save()
+
+        self.stranger = Author.objects.get(user=self.stranger_user)
+        self.stranger.host = "http://127.0.0.1:8000/"
+        self.stranger.save()
+
+        # Make owner and friend mutual followers (friends).
+        FollowRequest.objects.create(
+            actor=self.owner, object=self.friend, status=FollowRequest.STATUS_APPROVED
+        )
+        FollowRequest.objects.create(
+            actor=self.friend, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+
+        self.public_entry = Entry.objects.create(
+            author=self.owner, title="Public", content="x", visibility="PUBLIC"
+        )
+        self.friends_entry = Entry.objects.create(
+            author=self.owner, title="Friends", content="x", visibility="FRIENDS"
+        )
+
+    def _likes_url(self, entry):
+        return f"/api/authors/{self.owner.id}/entries/{entry.id}/likes"
+
+    def test_anonymous_can_see_likes_on_public_entry(self):
+        response = self.client.get(self._likes_url(self.public_entry))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["type"], "likes")
+
+    def test_anonymous_cannot_see_likes_on_friends_only_entry(self):
+        response = self.client.get(self._likes_url(self.friends_entry))
+        self.assertEqual(response.status_code, 403)
+
+    def test_non_friend_cannot_see_likes_on_friends_only_entry(self):
+        self.client.login(username="likes_stranger", password="p")
+        response = self.client.get(self._likes_url(self.friends_entry))
+        self.assertEqual(response.status_code, 403)
+
+    def test_friend_can_see_likes_on_friends_only_entry(self):
+        self.client.login(username="likes_friend", password="p")
+        response = self.client.get(self._likes_url(self.friends_entry))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["type"], "likes")
+
+    def test_owner_can_see_likes_on_their_own_friends_only_entry(self):
+        self.client.login(username="likes_owner", password="p")
+        response = self.client.get(self._likes_url(self.friends_entry))
+        self.assertEqual(response.status_code, 200)
+
+    def test_nonexistent_entry_returns_404(self):
+        response = self.client.get(f"/api/authors/{self.owner.id}/entries/99999/likes")
+        self.assertEqual(response.status_code, 404)
+
+
+class UserStory51CommentsVisibilityTests(TestCase):
+    """US-51: comments on a friends-only entry are only visible to the entry author's friends."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.owner_user = User.objects.create_user(username="cvis_owner", password="p")
+        self.friend_user = User.objects.create_user(username="cvis_friend", password="p")
+        self.stranger_user = User.objects.create_user(username="cvis_stranger", password="p")
+
+        self.owner = Author.objects.get(user=self.owner_user)
+        self.owner.host = "http://127.0.0.1:8000/"
+        self.owner.save()
+
+        self.friend = Author.objects.get(user=self.friend_user)
+        self.friend.host = "http://127.0.0.1:8000/"
+        self.friend.save()
+
+        self.stranger = Author.objects.get(user=self.stranger_user)
+        self.stranger.host = "http://127.0.0.1:8000/"
+        self.stranger.save()
+
+        # owner ↔ friend are mutual followers (friends).
+        FollowRequest.objects.create(
+            actor=self.owner, object=self.friend, status=FollowRequest.STATUS_APPROVED
+        )
+        FollowRequest.objects.create(
+            actor=self.friend, object=self.owner, status=FollowRequest.STATUS_APPROVED
+        )
+
+        self.friends_entry = Entry.objects.create(
+            author=self.owner, title="Friends only", content="secret", visibility="FRIENDS"
+        )
+        self.public_entry = Entry.objects.create(
+            author=self.owner, title="Public post", content="open", visibility="PUBLIC"
+        )
+        self.entry_fqid = (
+            f"http://testserver/api/authors/{self.owner.id}/entries/{self.friends_entry.id}"
+        )
+        self.public_fqid = (
+            f"http://testserver/api/authors/{self.owner.id}/entries/{self.public_entry.id}"
+        )
+
+    def _comments_url(self, entry):
+        return f"/api/authors/{self.owner.id}/entries/{entry.id}/comments"
+
+    def _make_comment(self, author, entry_fqid, text):
+        serial = str(uuid.uuid4())
+        comment_id = f"http://testserver/api/authors/{author.id}/commented/{serial}"
+        return Comment.objects.create(
+            id=comment_id,
+            author_data={"type": "author", "id": str(author.id), "displayName": author.display_name},
+            local_author=author,
+            comment=text,
+            contentType="text/plain",
+            entry_fqid=entry_fqid,
+        )
+
+    def test_stranger_cannot_get_comments_on_friends_only_entry(self):
+        self.client.login(username="cvis_stranger", password="p")
+        response = self.client.get(self._comments_url(self.friends_entry))
+        self.assertEqual(response.status_code, 403)
+
+    def test_anonymous_cannot_get_comments_on_friends_only_entry(self):
+        response = self.client.get(self._comments_url(self.friends_entry))
+        self.assertEqual(response.status_code, 403)
+
+    def test_friend_can_get_comments_on_friends_only_entry(self):
+        self._make_comment(self.friend, self.entry_fqid, "friend comment")
+        self.client.login(username="cvis_friend", password="p")
+        response = self.client.get(self._comments_url(self.friends_entry))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "comments")
+
+    def test_friend_comment_visible_stranger_comment_hidden(self):
+        self._make_comment(self.friend, self.entry_fqid, "from friend")
+        self._make_comment(self.stranger, self.entry_fqid, "from stranger")
+
+        # Owner views their own friends-only entry comments.
+        self.client.login(username="cvis_owner", password="p")
+        response = self.client.get(self._comments_url(self.friends_entry))
+        self.assertEqual(response.status_code, 200)
+        texts = [c["comment"] for c in response.json()["src"]]
+        self.assertIn("from friend", texts)
+        self.assertNotIn("from stranger", texts)
+
+    def test_owner_comment_is_always_visible(self):
+        self._make_comment(self.owner, self.entry_fqid, "owner note")
+        self._make_comment(self.stranger, self.entry_fqid, "stranger note")
+
+        self.client.login(username="cvis_friend", password="p")
+        response = self.client.get(self._comments_url(self.friends_entry))
+        texts = [c["comment"] for c in response.json()["src"]]
+        self.assertIn("owner note", texts)
+        self.assertNotIn("stranger note", texts)
+
+    def test_public_entry_returns_all_comments_regardless_of_relationship(self):
+        self._make_comment(self.friend, self.public_fqid, "friend on public")
+        self._make_comment(self.stranger, self.public_fqid, "stranger on public")
+
+        # Anonymous can see all comments on a public entry.
+        response = self.client.get(self._comments_url(self.public_entry))
+        self.assertEqual(response.status_code, 200)
+        texts = [c["comment"] for c in response.json()["src"]]
+        self.assertIn("friend on public", texts)
+        self.assertIn("stranger on public", texts)
+
+    def test_nonexistent_entry_returns_404_for_comments(self):
+        response = self.client.get(f"/api/authors/{self.owner.id}/entries/99999/comments")
+        self.assertEqual(response.status_code, 404)

@@ -17,13 +17,26 @@
             Published: {{ entry.published_at|date:"Y-m-d H:i" }}
         </p>
 
+        {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
+            <div class="share-row" style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
+                <input id="entry-share-url" class="share-url-input" type="text"
+                       value="{{ entry_url }}" readonly
+                       style="flex:1; font-size:0.85rem; color:var(--muted);"
+                       aria-label="Shareable link">
+                <button type="button" id="copy-link-btn"
+                        style="white-space:nowrap; font-size:0.85rem; padding:0.4rem 0.75rem;">
+                    Copy link
+                </button>
+            </div>
+        {% endif %}
+
         {% if entry.content %}
-            <div class="entry-item" style="margin-bottom: 0.85rem;">
+            <div class="entry-content" style="margin-bottom: 0.85rem;">
                 {{ entry|render_entry_content }}
             </div>
         {% endif %}
-        {% if entry.image %}
-            <img class="entry-image" src="{{ entry.image.url }}" alt="{{ entry.title }}">
+        {% if entry.has_image %}
+            <img class="entry-image" src="{{ entry_image_url }}" alt="{{ entry.title }}">
         {% endif %}
         <div class="entry-actions" style="margin-top: 0.75rem;">
             <button type="button" id="entry-like-button" class="like-heart-button">♡ 0</button>
@@ -467,4 +480,24 @@
             }
         })();
     </script>
+
+    {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
+        <script>
+            (function () {
+                const btn = document.getElementById("copy-link-btn");
+                const input = document.getElementById("entry-share-url");
+                if (!btn || !input) return;
+                btn.addEventListener("click", function () {
+                    navigator.clipboard.writeText(input.value).then(function () {
+                        const original = btn.textContent;
+                        btn.textContent = "Copied!";
+                        setTimeout(function () { btn.textContent = original; }, 1500);
+                    }).catch(function () {
+                        input.select();
+                        document.execCommand("copy");
+                    });
+                });
+            })();
+        </script>
+    {% endif %}
 {% endblock %}

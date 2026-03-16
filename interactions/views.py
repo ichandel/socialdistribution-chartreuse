@@ -6,11 +6,46 @@ from binascii import Error as BinasciiError
 from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 from authors.models import Author
+from entries.models import Entry
+from follows.models import FollowRequest, are_friends
 
 from .models import Comment, Like
+
+
+def _resolve_entry(author_serial, entry_serial):
+    """Return the Entry for (author_serial, entry_serial), or None if missing.
+
+    The route includes both author and entry serial, so we verify ownership
+    instead of resolving by entry id alone.
+    """
+    try:
+        entry_id = int(entry_serial)
+    except (ValueError, TypeError):
+        return None
+    return Entry.objects.filter(id=entry_id, author_id=author_serial).first()
+
+
+def _can_view_entry(entry, requester_author):
+    """Mirror of entries.api_views._can_view_entry for use inside interactions."""
+    if entry.is_deleted:
+        return False
+    if entry.visibility in {"PUBLIC", "UNLISTED"}:
+        return True
+    if requester_author and entry.author_id == requester_author.id:
+        return True
+    if entry.visibility == "FRIENDS":
+        return bool(requester_author and are_friends(requester_author, entry.author))
+    return False
+
+
+def _requester_author(request):
+    if not request.user.is_authenticated:
+        return None
+    return Author.objects.filter(user=request.user).first()
 
 
 def _parse_pagination(request):
@@ -51,8 +86,10 @@ def _entry_web_for_path(request, author_serial, entry_serial):
 
 def _author_payload(request, author):
     profile_image = ""
-    if author.profile_image:
-        profile_image = request.build_absolute_uri(author.profile_image.url)
+    if author.has_profile_image:
+        profile_image = request.build_absolute_uri(
+            reverse("author-profile-image", args=[author.id])
+        )
     return {
         "type": "author",
         "id": author.fqid,
@@ -125,9 +162,35 @@ def entry_comments(request, author_serial, entry_serial):
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
+    # US-50/51: check that the requester is allowed to see this entry at all.
+    entry_obj = _resolve_entry(author_serial, entry_serial)
+    if entry_obj is None:
+        return JsonResponse({"detail": "Entry not found."}, status=404)
+
+    viewer = _requester_author(request)
+    if not _can_view_entry(entry_obj, viewer):
+        return JsonResponse({"detail": "Not allowed to view this entry."}, status=403)
+
     page_number, size = _parse_pagination(request)
     entry_fqid = _entry_fqid_for_path(request, author_serial, entry_serial)
     queryset = Comment.objects.filter(entry_fqid=entry_fqid).order_by("-published")
+
+    # US-51: for friends-only entries, only show comments from the entry author
+    # and their friends; comments from everyone else are hidden.
+    if entry_obj.visibility == "FRIENDS":
+        follower_ids = set(
+            FollowRequest.objects.filter(
+                object=entry_obj.author, status=FollowRequest.STATUS_APPROVED
+            ).values_list("actor_id", flat=True)
+        )
+        following_ids = set(
+            FollowRequest.objects.filter(
+                actor=entry_obj.author, status=FollowRequest.STATUS_APPROVED
+            ).values_list("object_id", flat=True)
+        )
+        allowed_ids = {entry_obj.author_id} | (follower_ids & following_ids)
+        queryset = queryset.filter(local_author_id__in=allowed_ids)
+
     count = queryset.count()
     page = _slice_page(queryset, page_number, size)
     response = {
@@ -251,6 +314,15 @@ def comment_likes(request, author_serial, entry_serial, comment_serial):
 def entry_likes(request, author_serial, entry_serial):
     entry_object_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
     if request.method == "GET":
+        # US-50: only viewers who are allowed to see the entry can see its likes.
+        entry_obj = _resolve_entry(author_serial, entry_serial)
+        if entry_obj is None:
+            return JsonResponse({"detail": "Entry not found."}, status=404)
+
+        viewer = _requester_author(request)
+        if not _can_view_entry(entry_obj, viewer):
+            return JsonResponse({"detail": "Not allowed to view this entry."}, status=403)
+
         page_number, size = _parse_pagination(request)
         queryset = Like.objects.filter(object_fqid=entry_object_fqid).order_by("-published")
         count = queryset.count()

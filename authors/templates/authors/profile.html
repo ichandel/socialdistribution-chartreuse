@@ -5,8 +5,8 @@
 {% block content %}
     <section class="card">
         <div class="profile-header">
-            {% if author.profile_image %}
-                <img class="avatar" src="{{ author.profile_image.url }}" alt="{{ author.display_name }} profile image">
+            {% if author.has_profile_image %}
+                <img class="avatar" src="{% url 'author-profile-image' author.id %}" alt="{{ author.display_name }} profile image">
             {% else %}
                 <div class="avatar avatar-fallback" aria-hidden="true">{{ author.display_name|first|upper }}</div>
             {% endif %}
@@ -21,6 +21,18 @@
             <p class="muted">
                 This is your public profile.
                 <a href="{% url 'author-edit-profile' %}">Edit profile</a>
+                {% if author.github %}
+                    &nbsp;·&nbsp;
+                    <form class="inline-form" method="post" action="{% url 'sync-github' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="link-button">Sync GitHub activity</button>
+                    </form>
+                {% else %}
+                    &nbsp;·&nbsp;
+                    <span class="muted">
+                        <a href="{% url 'author-edit-profile' %}">Add a GitHub URL</a> to sync activity.
+                    </span>
+                {% endif %}
             </p>
         {% endif %}
 
@@ -102,5 +114,22 @@
         </div>
 
     </div>
+
+    <hr style="margin: 2rem 0;">
+    <h3>Public entries</h3>
+    {% if public_entries %}
+        <ul class="clean">
+            {% for entry in public_entries %}
+                <li class="entry-item">
+                    <strong><a href="{% url 'entry-detail' entry.pk %}">{{ entry.title }}</a></strong>
+                    <p class="entry-meta" style="margin-bottom: 0;">
+                        {{ entry.published_at|date:"Y-m-d H:i" }}
+                    </p>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="muted">No public entries yet.</p>
+    {% endif %}
 
 {% endblock %}

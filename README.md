@@ -8,12 +8,34 @@ Project spec: https://uofa-cmput404.github.io/general/project.html
 - Python
 - Django
 - SQLite for local development
+- PostgreSQL for deployment (via `DATABASE_URL`)
 
 CMPUT404-project-socialdistribution
 
 See [the web page](https://uofa-cmput404.github.io/general/project.html) for a description of the project.
 
 Make a distributed social network!
+
+## Local setup
+
+From repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+## Run tests
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+python manage.py test
+```
 
 ## License
 
@@ -70,8 +92,20 @@ AI-assisted areas included:
 
 All AI-suggested code was reviewed, manually tested in the browser, and edited before submission.
 
+I, Ishaan Chandel, used ChatGPT as a development aid for brainstorming, drafting code/templates/tests and debugging.
 
-Members who used AI tools such as Cursor, ChatGPT, Claude etc.:
+AI-assisted areas included:
+
+- `entries/`
+- `authors/`
+- `interactions/`
+- `socialdistribution/views.py`
+- shared templates and docs (`templates/`, `docs/`)
+
+All AI-suggested code was reviewed, manually tested, and edited before submission.
+
+
+Members who used AI tools such as Cursor, ChatGPT, Claude, etc.:
 - Mohammed Al Robiay
 - Ishaan Chandel
 - Ayub Ali

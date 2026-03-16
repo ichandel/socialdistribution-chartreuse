@@ -1,10 +1,14 @@
+import time
+from mimetypes import guess_type
+
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.db.utils import OperationalError
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from authors.models import Author
-from follows.models import FollowRequest, are_friends
-
 from follows.models import FollowRequest, are_friends
 
 from .forms import EntryForm
@@ -36,6 +40,28 @@ def _can_view_entry(request, entry, author):
 
 def _entry_fqid(entry):
     return f"{entry.author.fqid.rstrip('/')}/entries/{entry.id}"
+
+
+def _entry_image_url(request, entry):
+    return request.build_absolute_uri(reverse("entry-image", args=[entry.id]))
+
+
+def _entry_image_response(entry):
+    if entry.image_data:
+        if entry.content_type in {"image/png", "image/jpeg"}:
+            content_type = entry.content_type
+        else:
+            content_type = guess_type(entry.image_name or "")[0] or "application/octet-stream"
+        return HttpResponse(entry.image_data, content_type=content_type)
+
+    # Backward-compatible fallback for any records that still use file storage.
+    if entry.content_type in {"image/png", "image/jpeg"}:
+        content_type = entry.content_type
+    else:
+        content_type = guess_type(entry.image.name)[0] or "application/octet-stream"
+    return FileResponse(entry.image.open("rb"), content_type=content_type)
+
+
 @login_required
 def entry_list(request):
     author = _current_author(request.user)
@@ -61,6 +87,11 @@ def entry_create(request):
         if form.is_valid():
             entry = form.save(commit=False)
             entry.author = author
+            uploaded_image = form.cleaned_data.get("image")
+            if uploaded_image:
+                entry.set_image_from_upload(uploaded_image)
+            elif entry.content_type not in {"image/png", "image/jpeg"}:
+                entry.clear_image()
             entry.save()
             return redirect("entry-list")
     else:
@@ -90,12 +121,12 @@ def entry_edit(request, entry_id):
         if form.is_valid():
             updated = form.save(commit=False)
             is_image_type = updated.content_type in {"image/png", "image/jpeg"}
-            if not is_image_type and updated.image:
-                updated.image.delete(save=False)
-                updated.image = None
-            if request.POST.get("remove_image") == "1" and updated.image:
-                updated.image.delete(save=False)
-                updated.image = None
+            uploaded_image = form.cleaned_data.get("image")
+            remove_image = request.POST.get("remove_image") == "1"
+            if not is_image_type or remove_image:
+                updated.clear_image()
+            elif uploaded_image:
+                updated.set_image_from_upload(uploaded_image)
             updated.author = author
             updated.save()
             return redirect("entry-list")
@@ -118,7 +149,21 @@ def entry_delete(request, entry_id):
     entry = _get_owned_entry(author, entry_id)
     if request.method == "POST":
         entry.is_deleted = True
-        entry.save()
+        # SQLite can transiently lock the database if another write is in-flight.
+        # Retry briefly so deletes don't error out during short contention.
+        for attempt in range(3):
+            try:
+                entry.save()
+                break
+            except OperationalError as exc:
+                if "database is locked" not in str(exc).lower():
+                    raise
+                if attempt == 2:
+                    messages.error(
+                        request,
+                        "Database is busy (SQLite is locked). Close any DB editors and try again.",
+                    )
+                time.sleep(0.2)
     return redirect("entry-list")
 
 
@@ -176,10 +221,29 @@ def entry_detail(request, pk):
     if not _can_view_entry(request, entry, author):
         raise Http404("Entry not found.")
 
+    entry_url = request.build_absolute_uri(reverse("entry-detail", args=[entry.pk]))
     context = {
         "entry": entry,
         "author": author,
         "author_fqid": author.fqid if author else "",
         "entry_fqid": _entry_fqid(entry),
+        "entry_url": entry_url,
+        "entry_image_url": _entry_image_url(request, entry) if entry.has_image else "",
     }
     return render(request, "entries/detail.html", context)
+
+
+def entry_image(request, entry_id):
+    entry = get_object_or_404(
+        Entry.objects.select_related("author"),
+        id=entry_id,
+        is_deleted=False,
+    )
+    if not entry.has_image:
+        raise Http404("Image not found.")
+
+    author = _current_author(request.user) if request.user.is_authenticated else None
+    if not _can_view_entry(request, entry, author):
+        raise Http404("Image not found.")
+
+    return _entry_image_response(entry)

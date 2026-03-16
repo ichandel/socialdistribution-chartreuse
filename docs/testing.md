@@ -10,8 +10,14 @@
 
 From repository root:
 
+```bash
+python manage.py test
+```
+
+Windows PowerShell:
+
 ```powershell
-.\.venv\Scripts\python manage.py test
+python manage.py test
 ```
 
 ## Current test coverage
@@ -19,6 +25,7 @@ From repository root:
 - Health check endpoint response.
 - Author identity model behavior (`fqid` and `page` stability).
 - Single-author API response shape.
+- CSRF failure page behavior (`CsrfFailureViewTests`): when CSRF validation fails (e.g., stale form/session mismatch), users see the custom friendly error page with recovery links.
 - **US-16 (multiple authors on node):**
   - Author list API: empty list, returns authors, pagination (`page`/`size`), invalid params (400), method not allowed (405).
   - Author update API (PUT): owner can update (200), other user gets 403, unauthenticated gets 401, invalid JSON gets 400.
@@ -28,6 +35,7 @@ From repository root:
   - `/profile/` redirects to the user's author page
   - `/profile/edit/` requires login
   - logged-in author can edit name, description, GitHub, and upload/replace profile image
+  - edited profile images are updated in db author image fields and served via `/authors/{author_id}/image/` with correct image content type
   
 - Browser entry management:
   - login required for `/entries/` and `/entries/new/`
@@ -42,6 +50,25 @@ From repository root:
     - entry collection API returns visible entries
     - owner can update and soft-delete via `PUT`/`DELETE /api/authors/{author_id}/entries/{entry_id}`
     - non-owner cannot modify via API
+
+- **US-52 (images hosted on node for CommonMark entries):**
+  - supports image entries (`content_type=image/*`) with upload
+  - API multipart upload flow is tested end-to-end:
+    - create image entry via `POST /api/authors/{author_id}/entries` using multipart form data
+    - assert `201` and non-empty `image` URL in response
+    - assert returned URL points to `/entries/{ENTRY_ID}/image/`
+    - fetch returned image URL and assert `200` plus correct image content type
+  - CommonMark image use flow is tested end-to-end:
+    - create hosted image entry first
+    - create markdown entry that embeds that exact image URL in `![alt](...)`
+    - request markdown entry page and assert rendered HTML contains `<img>` with `src` equal to the hosted image URL
+  - entries page/stream shows hosted image URL and copyable markdown snippet (`![Hosted image](...)`) (can be removed later for compatability with other nodes, mainly for easy access during demo right now)
+  - friends-only image endpoint access is enforced at `/entries/{entry_id}/image/`:
+    - anonymous users get `404`
+    - non-friends and one-way followers get `404`
+    - mutual friends get `200` and image content type
+  - plain-text entries reject image uploads
+  - removing an image, keeping an existing image without re-upload, and switching image entries to markdown
   
 - Browser stream page:
   - login required for `/stream/`
@@ -94,8 +121,119 @@ From repository root:
   - comment-like `object` field is stored/returned as full comment FQID (`/commented/{serial}`)
   - inbox accepts remote likes that target comment FQIDs via Basic auth
 
+- **US-34 (Only node admin can see deleted entries):**
+  - @override_settings(STORAGES=...) forces StaticFilesStorage during this test class so Django Admin pages can render without a missing staticfiles manifest error, only lasts for this test
+  - test_deleted_entry_is_visible_in_django_admin_ui logs in as a superuser and verifies the soft-deleted entry appears in the admin changelist (admin:entries_entry_changelist) and is accessible via the admin change page (admin:entries_entry_change), confirming node admins (Django Admins) can view deleted entries through Django Admin Panel
+
+- **US-53 (manage author users):**
+  - author management handled through Django built-in Admin Panel
+  - tested add/edit/delete in `AuthorModerationTests` (`authors/tests.py`)
+  - deleting an author through admin also deletes the linked Django `User` account
+
+- **US-54 (admin approval required for signup):**
+  - registration creates inactive users (`is_active=False`) and still auto-creates linked `Author`
+  - registration uses PRG and shows a pending-approval message after successful signup
+  - pending message is one-time (session flag, removed on next GET)
+  - inactive (unapproved) users cannot authenticate through login view
+  - node admin can approve pending accounts through Django Admin Panel actions
+
 - **US-62 (well-indexed relational database):**
   - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors
   - migration-backed indexes are created for stream/feed sorting, follower/following status checks, and interaction lookups by object/author
   - test confirms these indexes remain present as models evolve
+  - settings support SQLite for local dev and PostgreSQL via `DATABASE_URL` for deployment
+
+- **US-63 (no arrays stored in DB fields):**
+  - schema guard test verifies no model uses `ArrayField`
+  - interaction model validation rejects array payloads in `author_data` (including nested arrays)
+  - local and inbox comment/like storage paths persist author snapshots as JSON objects only
+
+- **US-64 (single frontend/backend web server):**
+  - architecture test verifies UI and API routes are served from the same host by one Django server
+  - settings test verifies a single WSGI application with WhiteNoise static serving middleware
+  - Procfile test verifies exactly one declared web process
+
+- **US-56 (RESTful interface for most operations):**
+  - API smoke test verifies alternate clients can perform core operations over HTTP:
+    - authors read/update
+    - entries list/create/read/update/delete
+    - follows send/list requests
+    - comments/likes create/list
+
+- **US-65 (Deleted entries stay in DB; removed from UI and API):**
+  - test_deleted_entry_detail_returns_not_found_via_api deletes an entry via DELETE /api/authors/{author_id}/entries/{entry_id} (expects 204) then verifies the entry detail endpoint returns 404 (deleted entries are hidden from the API)
+  - test_deleted_entry_is_hidden_from_author_entries_list_api deletes one entry, calls the author’s entries list endpoint, and confirms the deleted entry is not present in the returned src list while a non-deleted entry is present
+
+- **US-66 (UI only communicates with this node's server):**
+  - security-header test verifies `Content-Security-Policy` includes `connect-src 'self'`
+  - UI and API responses include anti-XSS/security headers (`nosniff`, `DENY` frame policy, same-origin referrer policy)
+  - browser fetches in entry detail use same-origin relative `/api/...` paths
+
+## Manual test commands (US-62)
+
+From repository root:
+
+```bash
+# Apply migrations and verify migration state
+python manage.py migrate
+python manage.py showmigrations authors entries follows interactions
+
+# Verify index definitions are still present in models
+python manage.py test interactions.tests.DatabaseIndexCoverageTests
+
+# Confirm which backend Django selected
+python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
+```
+
+Deployed verification (Heroku + PostgreSQL):
+
+```bash
+# Replace with your app name
+APP_NAME="salty-fortress-04757"
+
+# Verify app process is healthy
+heroku ps -a "$APP_NAME"
+
+# Confirm Postgres URL is present
+heroku config:get DATABASE_URL -a "$APP_NAME"
+
+# Confirm deployed Django uses PostgreSQL
+heroku run -a "$APP_NAME" -- python manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'])"
+
+# Verify migrations are applied on deployed DB
+heroku run -a "$APP_NAME" -- python manage.py showmigrations authors entries follows interactions
+
+# Health endpoint check
+curl -sS "https://${APP_NAME}.herokuapp.com/api/health/"
+```
+
+Optional SQLite index inspection:
+
+```bash
+sqlite3 db.sqlite3 "SELECT name, tbl_name FROM sqlite_master WHERE type='index' ORDER BY tbl_name, name;"
+```
+
+US-63 validation checks:
+
+```bash
+python manage.py test interactions.tests.DatabaseNoArrayStorageTests
+```
+
+US-64 validation checks:
+
+```bash
+python manage.py test authors.tests.SingleServerArchitectureTests
+```
+
+US-56 validation checks:
+
+```bash
+python manage.py test authors.tests.RestfulInterfaceSmokeTests
+```
+
+US-66 validation checks:
+
+```bash
+python manage.py test authors.tests.UiSameOriginSecurityTests
+```
 

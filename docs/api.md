@@ -94,7 +94,10 @@ Example response:
 - **Method**: `PUT`
 - **Purpose**: Update the authenticated author's own profile. Only the profile owner can update.
 - **Authentication**: Required; must be the author's user.
-- **Request body (JSON)**: Optional fields — `displayName`, `description`, `github`, `profileImage` (string URL). Only provided fields are updated.
+- **Request body (JSON)**: Optional fields — `displayName`, `description`, `github`, `profileImage`.
+  - `profileImage` upload/update is done through `/profile/edit/` multipart form.
+  - Sending `"profileImage": ""` clears the existing profile image.
+  - Only provided fields are updated.
 
 Example request:
 
@@ -128,6 +131,16 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Purpose**: (US-16) Public page listing all authors on this node. Links to each author's profile page.
 - **Authentication**: None
 
+### Author Profile Image
+
+- **URL**: `/authors/{AUTHOR_ID}/image/`
+- **Method**: `GET`
+- **Purpose**: Return the author's profile image bytes from database-backed storage.
+- **Authentication**: None
+- **Status codes**: 200 success, 404 if no profile image exists
+
+This URL is used for `profileImage` fields returned by author-related API payloads.
+
 ### Browser Entry Management
 
 - **URL**: `/entries/`
@@ -158,6 +171,18 @@ Status codes: 200 success, 400 invalid JSON or validation (e.g. empty displayNam
 - **Purpose**: Soft-delete an existing local entry owned by the logged-in author.
 - **Authentication**: Session login required
 - **Access rule**: only owner can delete
+
+### Entry Image
+
+- **URL**: `/entries/{ENTRY_ID}/image/`
+- **Method**: `GET`
+- **Purpose**: Return image bytes for an entry from database-backed storage.
+- **Authentication**: Depends on entry visibility rules
+- **Access rule**:
+  - `PUBLIC` and `UNLISTED`: accessible by direct URL
+  - `FRIENDS`: accessible only to owner and mutual followers
+  - deleted entries: not accessible
+- **Status codes**: 200 success, 404 if missing or access denied
 
 ### Entries API (local authoring)
 
@@ -202,6 +227,10 @@ Example create response:
   - `GET`: none for public/unlisted, restricted for friends-only
   - `PUT`/`DELETE`: session login required, must match owner
 
+Image URL note:
+
+- When an entry includes an image, the `image` field contains the corresponding `/entries/{ENTRY_ID}/image/` URL.
+
 ### Browser Stream Page
 
 - **URL**: `/stream/`
@@ -215,11 +244,54 @@ Example create response:
   - sorted newest first
 - **Authentication**: Session login required
 
-### Follow (US-09, US-12)
+### Follow (US-09, US-12, US-46)
 
 **GET** `/api/authors/{AUTHOR_ID}/followers/` — who follows this author. Paginated like author list (`page`, `size`). Response: `{"type": "authors", "authors": [...]}`. 200, 400 bad params, 404 no author, 405.
 
+**GET** `/api/authors/{AUTHOR_ID}/followers/{FOREIGN_AUTHOR_ID}/` — check if a specific foreign author is following this author. Returns 200 with the foreign author's JSON object if they are a follower, or 404 if they are not.
+
+Example request:
+`GET /api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/followers/70931b83-3d82-4613-801e-61ee0ecd6d00/`
+
+Example response:
+
+```json
+{
+  "type": "author",
+  "id": "[http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)",
+  "host": "[http://127.0.0.1:8000/](http://127.0.0.1:8000/)",
+  "displayName": "testuser69",
+  "github": "",
+  "profileImage": "",
+  "page": "[http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)"
+}
+```
+
 **GET** `/api/authors/{AUTHOR_ID}/following/` — who this author follows. Same pagination and shape.
+
+**GET** `/api/authors/{AUTHOR_ID}/friends/` — list mutual friends (authors who follow this author, and who this author also follows back). Paginated like author list (`page`, `size`). Response: `{"type": "authors", "authors": [...]}`. 200, 400 bad params, 404 no author, 405.
+
+Example request:
+`GET /api/authors/6e3b17cc-9ddf-4ef0-b6f1-8fd594f8434a/friends/?page=1&size=10`
+
+Example response:
+
+```json
+{
+  "type": "authors",
+  "authors": [
+    {
+      "type": "author",
+      "id": "[http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/api/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)",
+      "host": "[http://127.0.0.1:8000/](http://127.0.0.1:8000/)",
+      "displayName": "testuser69",
+      "github": "",
+      "profileImage": "",
+      "page": "[http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00](http://127.0.0.1:8000/authors/70931b83-3d82-4613-801e-61ee0ecd6d00)"
+    }
+  ]
+}
+```
 
 **POST** `/api/authors/{AUTHOR_ID}/follow/` — send follow request (auth required). Creates PENDING; if already PENDING/APPROVED returns 200. If was DENIED, re-opens as PENDING. Body empty. Response 201: `{"type": "follow", "status": "pending"}`; 200: `"status": "following"` or `"pending"`. 400 can't follow yourself, 401, 404, 405.
 
@@ -315,4 +387,45 @@ Example like object response:
   - stream/profile entry lists: visibility + deletion + publish ordering, and author + deletion + publish ordering
   - follow checks and request queues: `(object, status)` and `(actor, status)`
   - comment/like listing and lookup paths: object FQID + publish ordering, and local author + publish ordering
-- Local development uses SQLite and deployment targets PostgreSQL-compatible indexing through Django migrations.
+- Local development uses SQLite by default.
+- Deployment uses PostgreSQL when `DATABASE_URL` is set to a `postgres://` or `postgresql://` connection string.
+- The same migrations create equivalent index definitions across both backends.
+
+## Schema Notes (US-63)
+
+- No database model uses `ArrayField`.
+- Remote author snapshots in interactions (`Comment.author_data`, `Like.author_data`) are stored as JSON objects only.
+- Model-level validation rejects:
+  - top-level arrays in `author_data`
+  - nested arrays inside `author_data`
+- This keeps the schema compatible with the project requirement to avoid array storage patterns in database fields.
+
+## Deployment Architecture Notes (US-64)
+
+- The node is served by a single Django WSGI application (`socialdistribution.wsgi.application`).
+- API and browser UI are routed through the same server and host:
+  - API paths under `/api/...`
+  - UI/auth paths such as `/accounts/...`, `/authors/...`, `/entries/...`, `/stream/`
+- Static files are served by the same service using WhiteNoise middleware.
+- Deployment process configuration declares one web process in `Procfile`:
+  - `web: gunicorn socialdistribution.wsgi --log-file -`
+
+## REST Surface Notes (US-56)
+
+- The node exposes REST-style resources for most local operations used by alternate clients:
+  - authors: list/read/update
+  - entries: list/create/read/update/delete (soft delete)
+  - follow graph: followers/following list, follow/unfollow action, follow-request moderation
+  - interactions: comments and likes collections/detail where relevant
+- Endpoints consistently return JSON bodies with HTTP status codes (`200/201/204/400/401/403/404/405`) based on method and authorization.
+- Browser views remain available, but equivalent API paths exist for core authoring and social actions.
+
+## UI Communication Security Notes (US-66)
+
+- Browser-side UI requests use same-origin API paths (for example `/api/authors/...`) rather than cross-origin absolute URLs.
+- Responses include explicit security headers:
+  - `Content-Security-Policy` with `connect-src 'self'` to keep browser API calls on this node
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: same-origin`
+- Markdown/text rendering for entries is sanitized before HTML output to reduce script injection risk.

@@ -263,3 +263,49 @@ def follow_request_deny(request, request_id):
         fr.status = FollowRequest.STATUS_DENIED
         fr.save(update_fields=["status", "updated_at"])
     return redirect("follow-requests-page")
+
+def friends_list(request, author_id):
+    """Paginated list of mutual friends (approved in both directions)."""
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+    
+    author = get_object_or_404(Author, id=author_id)
+    page, size, err = _parse_pagination(request)
+    if err is not None:
+        return err
+    start = (page - 1) * size
+
+    followers_ids = FollowRequest.objects.filter(
+        object=author, status=FollowRequest.STATUS_APPROVED
+    ).values_list('actor_id', flat=True)
+
+    following_ids = FollowRequest.objects.filter(
+        actor=author, status=FollowRequest.STATUS_APPROVED
+    ).values_list('object_id', flat=True)
+
+    friends_ids = set(followers_ids).intersection(set(following_ids))
+
+    friends = Author.objects.filter(id__in=friends_ids)[start : start + size]
+
+    return JsonResponse({
+        "type": "authors",
+        "authors": [_author_to_json(request, f) for f in friends],
+    })
+
+
+def check_follower(request, author_id, foreign_author_id):
+    """Check if foreign_author_id is a follower of author_id."""
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    is_follower = FollowRequest.objects.filter(
+        object_id=author_id,
+        actor_id=foreign_author_id,
+        status=FollowRequest.STATUS_APPROVED
+    ).exists()
+
+    if is_follower:
+        foreign_author = get_object_or_404(Author, id=foreign_author_id)
+        return JsonResponse(_author_to_json(request, foreign_author), status=200)
+    else:
+        return JsonResponse({"error": "Not a follower"}, status=404)

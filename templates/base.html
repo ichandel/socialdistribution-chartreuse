@@ -92,6 +92,14 @@
             padding: 0.75rem;
         }
 
+        .info-box {
+            background: #eff6ff;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 0.75rem;
+        }
+
         ul.clean {
             list-style: none;
             padding: 0;
@@ -124,6 +132,15 @@
 
         img.entry-image {
             max-width: 100%;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        /* Keep markdown-linked images (US-15) inside the entry card / content area */
+        .entry-content img {
+            max-width: 100%;
+            height: auto;
+            display: block;
             border-radius: 8px;
             border: 1px solid var(--border);
         }
@@ -239,6 +256,16 @@
             </nav>
         </div>
     </header>
+
+    {% if messages %}
+        <div class="container" style="margin-top: 0.75rem;">
+            {% for message in messages %}
+                <div class="{% if message.tags == 'error' %}error-box{% else %}info-box{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
 
     <main class="container">
         {% block content %}{% endblock %}

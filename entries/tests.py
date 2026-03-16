@@ -1,8 +1,9 @@
 from datetime import timedelta
 from io import BytesIO
+from urllib.parse import urlparse
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -78,6 +79,87 @@ class EntryBrowserFlowTests(TestCase):
         self.assertTrue(
             Entry.objects.filter(author=self.author, title="Image entry").exists()
         )
+
+    def test_image_entry_shows_hosted_url_and_markdown_snippet(self):
+        self.client.login(username="entryuser", password="entrypass123")
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "hosted.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Hosted image",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image=image_file,
+        )
+
+        response = self.client.get(reverse("entry-list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Hosted image URL")
+        expected_url = f"http://testserver{reverse('entry-image', args=[entry.id])}"
+        self.assertContains(response, expected_url)
+        self.assertContains(response, f"![Hosted image]({expected_url})")
+
+    def test_friends_image_requires_friend_visibility_allowance(self):
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "friends.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Friends image",
+            content="",
+            content_type="image/png",
+            visibility="FRIENDS",
+            image=image_file,
+        )
+
+        image_url = reverse("entry-image", args=[entry.id])
+
+        anonymous_response = self.client.get(image_url)
+        self.assertEqual(anonymous_response.status_code, 404)
+
+        viewer_user = get_user_model().objects.create_user(
+            username="friends_viewer",
+            password="viewerpass123",
+        )
+        viewer_author = Author.objects.get(user=viewer_user)
+
+        self.client.login(username="friends_viewer", password="viewerpass123")
+        not_friend_response = self.client.get(image_url)
+        self.assertEqual(not_friend_response.status_code, 404)
+
+        FollowRequest.objects.create(
+            actor=viewer_author,
+            object=self.author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        one_way_response = self.client.get(image_url)
+        self.assertEqual(one_way_response.status_code, 404)
+
+        FollowRequest.objects.create(
+            actor=self.author,
+            object=viewer_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        friend_response = self.client.get(image_url)
+        self.assertEqual(friend_response.status_code, 200)
+        self.assertEqual(friend_response["Content-Type"], "image/png")
 
     def test_plain_text_entry_rejects_image_upload(self):
         self.client.login(username="entryuser", password="entrypass123")
@@ -237,6 +319,58 @@ class EntryBrowserFlowTests(TestCase):
         self.assertContains(response, "<strong>bold</strong>", html=False)
         self.assertContains(response, "<em>italic</em>", html=False)
 
+    def test_markdown_entry_renders_image_link_as_img_tag(self):
+        """US-15: CommonMark entries can link to images; rendered markdown includes <img>."""
+        entry = Entry.objects.create(
+            author=self.author,
+            title="Post with image link",
+            content='Here is a picture: ![a diagram](/media/entries/diagram.png)',
+            content_type="text/markdown",
+            visibility="PUBLIC",
+        )
+        from entries.templatetags.entry_extras import render_entry_content
+
+        rendered = render_entry_content(entry)
+        self.assertIn("<img", rendered)
+        self.assertIn('src="/media/entries/diagram.png"', rendered)
+        self.assertIn('alt="a diagram"', rendered)
+        self.assertIn("Here is a picture:", rendered)
+
+    def test_markdown_entry_page_renders_node_hosted_image_url_as_img_tag(self):
+        # this test was created with help from ChatGPT 5.2, "Test that a hosted image can be used in a commonmark post using
+        # the images url and md image link notation", March 16, 2026, Ishaan Chandel, https://chatgpt.com/
+
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_bytes = image_buffer.getvalue()
+        image_entry = Entry.objects.create(
+            author=self.author,
+            title="Hosted image asset",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image_data=image_bytes,
+            image_name="node-hosted.png",
+        )
+        hosted_url = f"http://testserver{reverse('entry-image', args=[image_entry.id])}"
+
+        markdown_entry = Entry.objects.create(
+            author=self.author,
+            title="Markdown reusing hosted image",
+            content=f"Here is a hosted image: ![node image]({hosted_url})",
+            content_type="text/markdown",
+            visibility="PUBLIC",
+        )
+
+        response = self.client.get(reverse("entry-detail", args=[markdown_entry.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<img", html=False)
+        self.assertContains(response, f'src="{hosted_url}"', html=False)
+        self.assertContains(response, 'alt="node image"', html=False)
+
     def test_anonymous_user_can_view_public_entry_by_link(self):
         entry = Entry.objects.create(
             author=self.author,
@@ -384,7 +518,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertFalse(bool(entry.image))
+        self.assertFalse(entry.has_image)
         self.assertEqual(entry.content_type, "text/plain")
 
     def test_author_can_edit_image_entry_without_reuploading_image(self):
@@ -420,7 +554,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertTrue(bool(entry.image))
+        self.assertTrue(entry.has_image)
         self.assertEqual(entry.title, "Retitled image post")
 
     def test_switching_image_entry_to_markdown_removes_existing_image(self):
@@ -456,7 +590,7 @@ class EntryBrowserFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry.refresh_from_db()
-        self.assertFalse(bool(entry.image))
+        self.assertFalse(entry.has_image)
         self.assertEqual(entry.content_type, "text/markdown")
         self.assertEqual(entry.content, "**hello**")
 
@@ -652,6 +786,59 @@ class FriendsOnlyEntryAccessTests(TestCase):
         self.client.login(username="stranger_user", password="p3")
         response = self.client.get(reverse("entry-detail", args=[self.entry.id]))
         self.assertEqual(response.status_code, 404)
+
+# I, Ishaan Chandel, used ChatGPT 5.2 to figure out how to test for the presence of an entry in the Django
+# Admin Panel UI, as well as how to run the test when faced with whitenoise static file errors, resulting in
+# the below decorator and test class. This includes code snippets. Any AI-assisted code was reviewed, manually tested
+# , and edited before submission.
+# https://chatgpt.com/, March 14, 2026 "How can I test the presence of an object in Django's built-in Admin Panel UI?"
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class DeletedEntryAdminPanelTests(TestCase):
+    """ US-34: As an author, I don't want anyone except the node admin to see my deleted entries. """
+    def setUp(self):
+        user_model = get_user_model()
+        self.author_user = user_model.objects.create_user(
+            username="deletedentryowner",
+            password="aStrongPassword!23",
+        )
+        self.author = Author.objects.get(user=self.author_user)
+        self.entry = Entry.objects.create(
+            author=self.author,
+            title="deleted entry",
+            content="node admins should see this",
+            visibility="PUBLIC",
+            is_deleted=True,
+        )
+        self.admin_user = user_model.objects.create_superuser(
+            username="nodeadmin",
+            email="admin@example.com",
+            password="anAdminPass!23",
+        )
+
+    def test_deleted_entry_is_visible_in_django_admin_ui(self):
+        self.client.force_login(self.admin_user)
+
+        # gets response for Django Admin Panel entries
+        changelist_response = self.client.get(reverse("admin:entries_entry_changelist"))
+        self.assertEqual(changelist_response.status_code, 200)
+        self.assertContains(changelist_response, "deleted entry")
+        self.assertContains(changelist_response, "deleted")
+
+        # gets response for Django Admin Panel entry's specific view page
+        change_response = self.client.get(
+            reverse("admin:entries_entry_change", args=[self.entry.id])
+        )
+        self.assertEqual(change_response.status_code, 200)
+        self.assertContains(change_response, "deleted entry")
+        self.assertContains(change_response, 'name="is_deleted"')
+
 class EntryApiTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -691,6 +878,45 @@ class EntryApiTests(TestCase):
         self.assertEqual(payload["title"], "API post")
         self.assertEqual(payload["contentType"], "text/plain")
         self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())
+
+    def test_owner_can_create_image_entry_via_api_multipart_and_fetch_hosted_image(self):
+        # this test was created with help from ChatGPT 5.2, "How do I write a test case for an api command to create an 
+        # image?", March 16, 2026, Ishaan Chandel, https://chatgpt.com/
+        from PIL import Image
+
+        self.client.login(username="apiowner", password="StrongPass123!")
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "api-image.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+
+        response = self.client.post(
+            self.entries_url,
+            data={
+                "title": "API hosted image",
+                "content": "",
+                "contentType": "image/png",
+                "visibility": "PUBLIC",
+                "image": image_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        payload = response.json()
+        self.assertEqual(payload["contentType"], "image/png")
+        image_url = payload.get("image", "")
+        self.assertTrue(image_url)
+
+        entry = Entry.objects.get(author=self.owner, title="API hosted image")
+        self.assertIn(f"/entries/{entry.id}/image/", image_url)
+
+        image_response = self.client.get(urlparse(image_url).path)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response["Content-Type"], "image/png")
 
     def test_unauthenticated_cannot_create_entry_via_api(self):
         response = self.client.post(
@@ -779,6 +1005,88 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 204)
         entry.refresh_from_db()
         self.assertTrue(entry.is_deleted)
+
+    # checks if deleted entry is hidden from api
+    def test_deleted_entry_detail_returns_not_found_via_api(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted entry",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        detail_response = self.client.get(
+            f"/api/authors/{self.owner.id}/entries/{entry.id}"
+        )
+        self.assertEqual(detail_response.status_code, 404)
+
+    # checks if deleted entry is hidden from author's entries list
+    def test_deleted_entry_is_hidden_from_author_entries_list_api(self):
+        visible_entry = Entry.objects.create(
+            author=self.owner,
+            title="visible",
+            content="x",
+            visibility="PUBLIC",
+        )
+        hidden_entry = Entry.objects.create(
+            author=self.owner,
+            title="deleted",
+            content="x",
+            visibility="PUBLIC",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        delete_response = self.client.delete(
+            f"/api/authors/{self.owner.id}/entries/{hidden_entry.id}"
+        )
+        self.assertEqual(delete_response.status_code, 204)
+
+        response = self.client.get(self.entries_url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        titles = [entry["title"] for entry in data["src"]]
+        self.assertIn(visible_entry.title, titles)
+        self.assertNotIn(hidden_entry.title, titles)
+
+    def test_entry_detail_contains_share_url_for_public_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Share me",
+            content="shareable",
+            visibility="PUBLIC",
+        )
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        expected_url = f"http://testserver/entries/{entry.pk}/"
+        self.assertContains(response, expected_url)
+        self.assertContains(response, "copy-link-btn")
+
+    def test_entry_detail_contains_share_url_for_unlisted_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Unlisted share",
+            content="unlisted shareable",
+            visibility="UNLISTED",
+        )
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "copy-link-btn")
+
+    def test_entry_detail_has_no_share_button_for_friends_only_entry(self):
+        entry = Entry.objects.create(
+            author=self.owner,
+            title="Friends share",
+            content="friends only",
+            visibility="FRIENDS",
+        )
+        self.client.login(username="apiowner", password="StrongPass123!")
+        response = self.client.get(reverse("entry-detail", args=[entry.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "copy-link-btn")
 
     def test_non_owner_cannot_modify_entry_via_api(self):
         entry = Entry.objects.create(
