@@ -1,6 +1,5 @@
 import json
 from django.contrib import messages
-from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.http import JsonResponse
@@ -171,13 +170,16 @@ def register(request):
     if request.method == "POST":
         form = UserCreationForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user)
-            return redirect("entry-list")
+            user = form.save(commit=False)
+            user.is_active = False
+            user.save()
+            request.session["register_pending"] = True
+            return redirect("register")
     else:
         form = UserCreationForm()
 
-    return render(request, "registration/register.html", {"form": form})
+    pending = request.session.pop("register_pending", False)
+    return render(request, "registration/register.html", {"form": form, "pending": pending})
 
 
 def author_list(request):

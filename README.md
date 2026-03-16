@@ -97,6 +97,8 @@ I, Ishaan Chandel, used ChatGPT as a development aid for brainstorming, drafting
 AI-assisted areas included:
 
 - `entries/tests`
+- `authors/`
+- `socialdistribution/views.py`
 - shared templates and docs (`templates/`, `docs/`)
 
 All AI-suggested code was reviewed, manually tested, and edited before submission.
