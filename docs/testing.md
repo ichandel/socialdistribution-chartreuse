@@ -25,6 +25,7 @@ python manage.py test
 - Health check endpoint response.
 - Author identity model behavior (`fqid` and `page` stability).
 - Single-author API response shape.
+- CSRF failure page behavior (`CsrfFailureViewTests`): when CSRF validation fails (e.g., stale form/session mismatch), users see the custom friendly error page with recovery links.
 - **US-16 (multiple authors on node):**
   - Author list API: empty list, returns authors, pagination (`page`/`size`), invalid params (400), method not allowed (405).
   - Author update API (PUT): owner can update (200), other user gets 403, unauthenticated gets 401, invalid JSON gets 400.
@@ -103,6 +104,18 @@ python manage.py test
 - **US-34 (Only node admin can see deleted entries):**
   - @override_settings(STORAGES=...) forces StaticFilesStorage during this test class so Django Admin pages can render without a missing staticfiles manifest error, only lasts for this test
   - test_deleted_entry_is_visible_in_django_admin_ui logs in as a superuser and verifies the soft-deleted entry appears in the admin changelist (admin:entries_entry_changelist) and is accessible via the admin change page (admin:entries_entry_change), confirming node admins (Django Admins) can view deleted entries through Django Admin Panel
+
+- **US-53 (manage author users):**
+  - author management handled through Django built-in Admin Panel
+  - tested add/edit/delete in `AuthorModerationTests` (`authors/tests.py`)
+  - deleting an author through admin also deletes the linked Django `User` account
+
+- **US-54 (admin approval required for signup):**
+  - registration creates inactive users (`is_active=False`) and still auto-creates linked `Author`
+  - registration uses PRG and shows a pending-approval message after successful signup
+  - pending message is one-time (session flag, removed on next GET)
+  - inactive (unapproved) users cannot authenticate through login view
+  - node admin can approve pending accounts through Django Admin Panel actions
 
 - **US-62 (well-indexed relational database):**
   - model-level index coverage test verifies hot query path indexes on entries, follows, comments, likes, and authors

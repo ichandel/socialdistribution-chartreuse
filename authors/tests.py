@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from django.test import Client
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -254,6 +255,88 @@ class AuthorModelTests(TestCase):
         self.assertEqual(author.display_name, "autocreated")
         self.assertEqual(author.host, "http://127.0.0.1:8000/")
 
+class AuthorModerationTests(TestCase):
+    """US-53: node admin can add, modify, and delete authors
+    Some code and logic in this test class was derived from ChatGPT. In particular the formation
+    response tracking and formatting.'How can I test changes in Django's Admin Panel?' March 16, 2026"""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin_user = user_model.objects.create_superuser(
+            username="node_admin",
+            email="node_admin@example.com",
+            password="AdminPass123!",
+        )
+        self.client.force_login(self.admin_user)
+
+    def test_admin_can_add_author_profile(self):
+        user_model = get_user_model()
+        target_user = user_model.objects.create_user(
+            username="author_add_target",
+            password="StrongPass123!",
+        )
+        # Signal auto-creates an Author; remove it so we can test admin add
+        Author.objects.filter(user=target_user).delete()
+
+        add_response = self.client.post(
+            reverse("admin:authors_author_add"), {
+                "user": str(target_user.id),
+                "display_name": "Added By Admin",
+                "host": "",
+                "fqid": "",
+                "description": "",
+                "github": "",
+                "page": "",
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(add_response.status_code, 302)
+        added = Author.objects.get(user=target_user)
+        self.assertEqual(added.display_name, "Added By Admin")
+
+    def test_admin_can_modify_author_profile(self):
+        owner = get_user_model().objects.create_user(
+            username="author_edit_target",
+            password="StrongPass123!",
+        )
+        author = Author.objects.get(user=owner)
+
+        change_response = self.client.post(
+            reverse("admin:authors_author_change", args=[author.id]), {
+                "user": str(owner.id),
+                "display_name": "Renamed By Admin",
+                "host": author.host,
+                "fqid": author.fqid,
+                "description": "Updated by node admin",
+                "github": "",
+                "page": author.page,
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(change_response.status_code, 302)
+        author.refresh_from_db()
+        self.assertEqual(author.display_name, "Renamed By Admin")
+        self.assertEqual(author.description, "Updated by node admin")
+
+    def test_admin_can_delete_author_profile(self):
+        owner = get_user_model().objects.create_user(
+            username="author_delete_target",
+            password="StrongPass123!",
+        )
+        author = Author.objects.get(user=owner)
+        owner_id = owner.id
+
+        delete_response = self.client.post(
+            reverse("admin:authors_author_delete", args=[author.id]),
+            {"post": "yes"},
+        )
+
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertFalse(Author.objects.filter(id=author.id).exists())
+        self.assertFalse(get_user_model().objects.filter(id=owner_id).exists())
+
 
 class AuthorApiTests(TestCase):
     def test_get_single_author(self):
@@ -460,17 +543,112 @@ class RegistrationViewTests(TestCase):
 
     def test_register_creates_user_and_author(self):
         response = self.client.post(
-            reverse("register"),
-            {
+            reverse("register"), {
                 "username": "newuser",
                 "password1": "ComplexPass123!",
                 "password2": "ComplexPass123!",
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(get_user_model().objects.filter(username="newuser").exists())
+        self.assertEqual(response.url, reverse("register"))
+        pending_page = self.client.get(reverse("register"))
+        self.assertContains(pending_page, "awaiting approval")
         user = get_user_model().objects.get(username="newuser")
+        self.assertFalse(user.is_active)
         self.assertTrue(Author.objects.filter(user=user).exists())
+
+class RegistrationApprovalTests(TestCase):
+    """US-54: Node admin can require approval before new users can access the node.
+    Some test cases and code here was derived using ChatGPT 5.2. 'What are some test cases for this user story? *User story*'
+    https://chatgpt.com/ March 16, 2026, Ishaan Chandel"""
+
+    def test_registered_user_is_inactive_pending_approval(self):
+        # successful registration creates an inactive user and shows a pending message
+        response = self.client.post(
+            reverse("register"), {
+                "username": "pending_user",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("register"))
+        pending_page = self.client.get(reverse("register"))
+        self.assertContains(pending_page, "awaiting approval")
+        user = get_user_model().objects.get(username="pending_user")
+        self.assertFalse(user.is_active)
+
+    def test_pending_message_is_one_time_only(self):
+        self.client.post(
+            reverse("register"),
+            {
+                "username": "one_time_pending",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+
+        first_get = self.client.get(reverse("register"))
+        self.assertContains(first_get, "awaiting approval")
+
+        second_get = self.client.get(reverse("register"))
+        self.assertNotContains(second_get, "awaiting approval")
+
+    def test_inactive_user_cannot_login(self):
+        # a user whose account has not been approved cannot log in
+        user = get_user_model().objects.create_user(
+            username="blocked_user",
+            password="ComplexPass123!",
+            is_active=False,
+        )
+        response = self.client.post(
+            settings.LOGIN_URL,
+            {"username": "blocked_user", "password": "ComplexPass123!"},
+        )
+        # Refuses inactive users; the login page re-renders (200).
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_admin_can_approve_author(self):
+        # node admin can approve a pending author through Django Admin Panel
+        user_model = get_user_model()
+        admin_user = user_model.objects.create_superuser(
+            username="approver_admin",
+            password="AdminPass123!",
+        )
+        pending_user = user_model.objects.create_user(
+            username="to_approve",
+            password="ComplexPass123!",
+            is_active=False,
+        )
+        pending_author = Author.objects.get(user=pending_user)
+
+        self.client.force_login(admin_user)
+        self.client.post(
+            reverse("admin:authors_author_changelist"), {
+                "action": "approve_authors",
+                "_selected_action": [str(pending_author.id)],
+            },
+        )
+
+        pending_user.refresh_from_db()
+        self.assertTrue(pending_user.is_active)
+
+class CsrfFailureViewTests(TestCase):
+    def test_register_without_csrf_shows_friendly_page(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(
+            reverse("register"), {
+                "username": "tokenless_user",
+                "password1": "ComplexPass123!",
+                "password2": "ComplexPass123!",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Please refresh and try again", status_code=403)
+        self.assertContains(response, "Back to register", status_code=403)
+        self.assertContains(response, "Go to sign in", status_code=403)
+
 
 class UserStory33NetworkTests(TestCase):
     def setUp(self):

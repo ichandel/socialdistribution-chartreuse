@@ -5,7 +5,14 @@
 {% block content %}
     <section class="card" style="max-width: 480px; margin: 1rem auto 0;">
         <h2 class="page-title">Create account</h2>
-        <p class="muted">Join your node and start posting entries.</p>
+        {% if pending %}
+            <div class="info-box">
+                Your account has been created and is awaiting approval by a node administrator.
+                You will be able to log in once your account has been approved.
+            </div>
+        {% else %}
+            <p class="muted">Join your node and start posting entries.</p>
+        {% endif %}
         {% if form.non_field_errors %}
             <div class="error-box" style="margin-bottom: 1rem;">
                 {{ form.non_field_errors }}
