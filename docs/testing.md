@@ -53,6 +53,15 @@ python manage.py test
 
 - **US-52 (images hosted on node for CommonMark entries):**
   - supports image entries (`content_type=image/*`) with upload
+  - API multipart upload flow is tested end-to-end:
+    - create image entry via `POST /api/authors/{author_id}/entries` using multipart form data
+    - assert `201` and non-empty `image` URL in response
+    - assert returned URL points to `/entries/{ENTRY_ID}/image/`
+    - fetch returned image URL and assert `200` plus correct image content type
+  - CommonMark image use flow is tested end-to-end:
+    - create hosted image entry first
+    - create markdown entry that embeds that exact image URL in `![alt](...)`
+    - request markdown entry page and assert rendered HTML contains `<img>` with `src` equal to the hosted image URL
   - entries page/stream shows hosted image URL and copyable markdown snippet (`![Hosted image](...)`) (can be removed later for compatability with other nodes, mainly for easy access during demo right now)
   - friends-only image endpoint access is enforced at `/entries/{entry_id}/image/`:
     - anonymous users get `404`
@@ -228,10 +237,3 @@ US-66 validation checks:
 python manage.py test authors.tests.UiSameOriginSecurityTests
 ```
 
-## Latest suite run snapshot (March 16, 2026)
-
-- `python manage.py test authors` -> Ran 54 tests, OK
-- `python manage.py test entries` -> Ran 47 tests, OK
-- `python manage.py test interactions` -> Ran 40 tests, OK
-- `python manage.py test follows` -> Ran 34 tests, OK
-- `python manage.py test` -> Ran 175 tests, OK

@@ -248,19 +248,3 @@ def entry_image(request, entry_id):
         raise Http404("Image not found.")
 
     return _entry_image_response(entry)
-
-
-def entry_image_by_media_path(request, file_name):
-    # Backward-compatible guard for legacy markdown links that point at /media/entries/*.
-    # TODO: remove later
-    basename = file_name.split("/")[-1]
-    entry = get_object_or_404(
-        Entry.objects.select_related("author"),
-        Q(image_name=basename) | Q(image=f"entries/{file_name}"),
-        is_deleted=False,
-    )
-    author = _current_author(request.user) if request.user.is_authenticated else None
-    if not _can_view_entry(request, entry, author):
-        raise Http404("Image not found.")
-
-    return _entry_image_response(entry)

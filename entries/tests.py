@@ -1,5 +1,6 @@
 from datetime import timedelta
 from io import BytesIO
+from urllib.parse import urlparse
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -334,6 +335,41 @@ class EntryBrowserFlowTests(TestCase):
         self.assertIn('src="/media/entries/diagram.png"', rendered)
         self.assertIn('alt="a diagram"', rendered)
         self.assertIn("Here is a picture:", rendered)
+
+    def test_markdown_entry_page_renders_node_hosted_image_url_as_img_tag(self):
+        # this test was created with help from ChatGPT 5.2, "Test that a hosted image can be used in a commonmark post using
+        # the images url and md image link notation", March 16, 2026, Ishaan Chandel, https://chatgpt.com/
+
+        from PIL import Image
+
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_bytes = image_buffer.getvalue()
+        image_entry = Entry.objects.create(
+            author=self.author,
+            title="Hosted image asset",
+            content="",
+            content_type="image/png",
+            visibility="PUBLIC",
+            image_data=image_bytes,
+            image_name="node-hosted.png",
+        )
+        hosted_url = f"http://testserver{reverse('entry-image', args=[image_entry.id])}"
+
+        markdown_entry = Entry.objects.create(
+            author=self.author,
+            title="Markdown reusing hosted image",
+            content=f"Here is a hosted image: ![node image]({hosted_url})",
+            content_type="text/markdown",
+            visibility="PUBLIC",
+        )
+
+        response = self.client.get(reverse("entry-detail", args=[markdown_entry.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<img", html=False)
+        self.assertContains(response, f'src="{hosted_url}"', html=False)
+        self.assertContains(response, 'alt="node image"', html=False)
 
     def test_anonymous_user_can_view_public_entry_by_link(self):
         entry = Entry.objects.create(
@@ -842,6 +878,45 @@ class EntryApiTests(TestCase):
         self.assertEqual(payload["title"], "API post")
         self.assertEqual(payload["contentType"], "text/plain")
         self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())
+
+    def test_owner_can_create_image_entry_via_api_multipart_and_fetch_hosted_image(self):
+        # this test was created with help from ChatGPT 5.2, "How do I write a test case for an api command to create an 
+        # image?", March 16, 2026, Ishaan Chandel, https://chatgpt.com/
+        from PIL import Image
+
+        self.client.login(username="apiowner", password="StrongPass123!")
+        image_buffer = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        image_file = SimpleUploadedFile(
+            "api-image.png",
+            image_buffer.read(),
+            content_type="image/png",
+        )
+
+        response = self.client.post(
+            self.entries_url,
+            data={
+                "title": "API hosted image",
+                "content": "",
+                "contentType": "image/png",
+                "visibility": "PUBLIC",
+                "image": image_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        payload = response.json()
+        self.assertEqual(payload["contentType"], "image/png")
+        image_url = payload.get("image", "")
+        self.assertTrue(image_url)
+
+        entry = Entry.objects.get(author=self.owner, title="API hosted image")
+        self.assertIn(f"/entries/{entry.id}/image/", image_url)
+
+        image_response = self.client.get(urlparse(image_url).path)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response["Content-Type"], "image/png")
 
     def test_unauthenticated_cannot_create_entry_via_api(self):
         response = self.client.post(
