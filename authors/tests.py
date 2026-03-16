@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -253,6 +253,88 @@ class AuthorModelTests(TestCase):
         author = Author.objects.get(user=user)
         self.assertEqual(author.display_name, "autocreated")
         self.assertEqual(author.host, "http://127.0.0.1:8000/")
+
+class AuthorModerationTests(TestCase):
+    """US-53: node admin can add, modify, and delete authors
+    Some code and logic in this test class was derived from ChatGPT. In particular the formation
+    response tracking and formatting.'How can I test changes in Django's Admin Panel?' March 16, 2026"""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin_user = user_model.objects.create_superuser(
+            username="node_admin",
+            email="node_admin@example.com",
+            password="AdminPass123!",
+        )
+        self.client.force_login(self.admin_user)
+
+    def test_admin_can_add_author_profile(self):
+        user_model = get_user_model()
+        target_user = user_model.objects.create_user(
+            username="author_add_target",
+            password="StrongPass123!",
+        )
+        # Signal auto-creates an Author; remove it so we can test admin add
+        Author.objects.filter(user=target_user).delete()
+
+        add_response = self.client.post(
+            reverse("admin:authors_author_add"), {
+                "user": str(target_user.id),
+                "display_name": "Added By Admin",
+                "host": "",
+                "fqid": "",
+                "description": "",
+                "github": "",
+                "page": "",
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(add_response.status_code, 302)
+        added = Author.objects.get(user=target_user)
+        self.assertEqual(added.display_name, "Added By Admin")
+
+    def test_admin_can_modify_author_profile(self):
+        owner = get_user_model().objects.create_user(
+            username="author_edit_target",
+            password="StrongPass123!",
+        )
+        author = Author.objects.get(user=owner)
+
+        change_response = self.client.post(
+            reverse("admin:authors_author_change", args=[author.id]), {
+                "user": str(owner.id),
+                "display_name": "Renamed By Admin",
+                "host": author.host,
+                "fqid": author.fqid,
+                "description": "Updated by node admin",
+                "github": "",
+                "page": author.page,
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(change_response.status_code, 302)
+        author.refresh_from_db()
+        self.assertEqual(author.display_name, "Renamed By Admin")
+        self.assertEqual(author.description, "Updated by node admin")
+
+    def test_admin_can_delete_author_profile(self):
+        owner = get_user_model().objects.create_user(
+            username="author_delete_target",
+            password="StrongPass123!",
+        )
+        author = Author.objects.get(user=owner)
+        owner_id = owner.id
+
+        delete_response = self.client.post(
+            reverse("admin:authors_author_delete", args=[author.id]),
+            {"post": "yes"},
+        )
+
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertFalse(Author.objects.filter(id=author.id).exists())
+        self.assertFalse(get_user_model().objects.filter(id=owner_id).exists())
 
 
 class AuthorApiTests(TestCase):
