@@ -13,7 +13,9 @@
                 {% for entry in entries %}
                     <li class="entry-item">
                         <article>
-                            <h3 style="margin: 0 0 0.35rem;">{{ entry.title }}</h3>
+                            <h3 style="margin: 0 0 0.25rem;">
+                                <a href="{% url 'entry-detail' entry.pk %}">{{ entry.title }}</a>
+                            </h3>
                             <p class="entry-meta">
                                 Author: {{ entry.author.display_name }} | Visibility: {{ entry.visibility }}
                             </p>

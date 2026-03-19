@@ -194,17 +194,18 @@
             }
 
             async function loadCommentLikeState(commentObj, button) {
-                const entryAuthorSerial = extractAuthorSerialFromApiFqid(entryAuthorFqid);
                 const entrySerial = extractEntrySerial(entryFqid);
-                const commentSerial = extractCommentSerial(commentObj.id);
-                if (!entryAuthorSerial || !entrySerial || !commentSerial) {
+                const commentFqid = String(commentObj.id || "");
+                const commentAuthorSerial = extractAuthorSerialFromApiFqid(commentFqid);
+                const commentSerial = extractCommentSerial(commentFqid);
+                if (!commentAuthorSerial || !entrySerial || !commentSerial) {
                     button.dataset.likeCount = "0";
                     setCommentLikeButtonText(button, false, 0);
                     return;
                 }
                 try {
                     const response = await fetch(
-                        `/api/authors/${entryAuthorSerial}/entries/${entrySerial}/comments/${commentSerial}/likes?page=1&size=50`,
+                        `/api/authors/${commentAuthorSerial}/entries/${entrySerial}/comments/${commentSerial}/likes?page=1&size=50`,
                         {
                             method: "GET",
                             headers: { "Accept": "application/json" },
