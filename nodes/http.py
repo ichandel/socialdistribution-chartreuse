@@ -19,7 +19,7 @@ def post_to_inbox(remote_node, author_fqid, payload):
                 inbox_url,
                 json=payload,
                 auth=auth,
-                timeout=25,
+                timeout=10,
             )
             if resp.status_code >= 400:
                 body = (resp.text or "")[:500]
@@ -48,7 +48,7 @@ def get_remote_resource(remote_node, url):
         resp = requests.get(
             url,
             auth=(remote_node.outbound_username, remote_node.outbound_password),
-            timeout=20,
+            timeout=10,
         )
         if resp.status_code == 200:
             return resp.json()

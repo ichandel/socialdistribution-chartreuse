@@ -3,7 +3,6 @@ import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
-from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -93,10 +92,10 @@ def _author_payload(request, author):
         profile_image = request.build_absolute_uri(
             reverse("author-profile-image", args=[author.id])
         )
-    # Local authors should use the current request host so we do not leak
-    # stale IDs/hosts from older environments (e.g., localhost:8000).
+    # Keep ID stable from stored FQID; host/web can still reflect runtime host
+    # for local authors if needed.
     if author.user_id:
-        author_id = f"{_api_base(request)}authors/{author.id}"
+        author_id = author.fqid
         author_host = _api_base(request)
         author_web = f"{_web_base(request)}/authors/{author.id}"
     else:
@@ -139,12 +138,8 @@ def _basic_auth_user(request):
     password = password.strip()
     if not username:
         return None
-    # Prefer standard Django user auth for incoming node credentials.
-    # Fallback to RemoteNode credential matching for compatibility with
-    # earlier deployments that relied on RemoteNode-only auth.
-    auth_user = authenticate(request, username=username, password=password)
-    if auth_user is not None and getattr(auth_user, "is_active", False):
-        return auth_user
+    # US-59: only credentials registered as active remote node credentials
+    # may access inbox endpoints.
     return authenticate_remote_node(username, password)
 
 
