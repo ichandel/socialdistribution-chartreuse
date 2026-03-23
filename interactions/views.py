@@ -93,12 +93,22 @@ def _author_payload(request, author):
         profile_image = request.build_absolute_uri(
             reverse("author-profile-image", args=[author.id])
         )
+    # Local authors should use the current request host so we do not leak
+    # stale IDs/hosts from older environments (e.g., localhost:8000).
+    if author.user_id:
+        author_id = f"{_api_base(request)}authors/{author.id}"
+        author_host = _api_base(request)
+        author_web = f"{_web_base(request)}/authors/{author.id}"
+    else:
+        author_id = author.fqid
+        author_host = author.host
+        author_web = author.page
     return {
         "type": "author",
-        "id": author.fqid,
-        "host": _api_base(request),
+        "id": author_id,
+        "host": author_host,
         "displayName": author.display_name,
-        "web": author.page,
+        "web": author_web,
         "github": author.github or "",
         "profileImage": profile_image,
     }

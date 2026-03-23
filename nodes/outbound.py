@@ -1,5 +1,6 @@
 import base64
 import logging
+import os
 
 from follows.models import FollowRequest
 
@@ -10,20 +11,32 @@ logger = logging.getLogger(__name__)
 
 
 def _build_author_data(author):
+    if author.user_id:
+        # Local author: build canonical URLs from deployment base URL when set.
+        base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or author.host
+        base_url = base_url.rstrip("/")
+        author_id = f"{base_url}/api/authors/{author.id}"
+        author_host = f"{base_url}/api/"
+        author_web = f"{base_url}/authors/{author.id}"
+    else:
+        author_id = author.fqid
+        author_host = author.host
+        author_web = author.page
     return {
         "type": "author",
-        "id": author.fqid,
-        "host": author.host,
+        "id": author_id,
+        "host": author_host,
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": "",
-        "web": author.page,
+        "web": author_web,
     }
 
 
 def _build_entry_payload(entry, override_visibility=None):
     author = entry.author
-    entry_fqid = f"{author.fqid.rstrip('/')}/entries/{entry.id}"
+    author_data = _build_author_data(author)
+    entry_fqid = f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
     content = entry.content
     content_type = entry.content_type
 
@@ -41,7 +54,7 @@ def _build_entry_payload(entry, override_visibility=None):
         "content": content,
         "visibility": override_visibility or entry.visibility,
         "published": entry.published_at.isoformat(),
-        "author": _build_author_data(author),
+        "author": author_data,
     }
 
 
