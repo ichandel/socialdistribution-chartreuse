@@ -544,7 +544,10 @@ def inbox(request, author_serial):
         if not remote_actor:
             return JsonResponse({"detail": "Could not resolve actor."}, status=400)
 
-        FollowRequest.objects.get_or_create(
+        # Use update_or_create so that a re-sent follow (e.g. after deny, or
+        # from a fresh deployment) resets the status to PENDING rather than
+        # silently returning the stale row.
+        FollowRequest.objects.update_or_create(
             actor=remote_actor,
             object=local_author,
             defaults={"status": FollowRequest.STATUS_PENDING},
