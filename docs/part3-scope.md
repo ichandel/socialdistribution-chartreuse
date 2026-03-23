@@ -37,7 +37,7 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-17 | As an author, I want my node to re-send entries I've deleted to everyone they were already sent, so I know remote users don't keep seeing my deleted entries forever.   | [-]    | Subhan Noor |        |
 | US-37 | As a node admin, I want to push images to users on other nodes, so that they are visible by users of other nodes.                                                       | [-]    | Subhan Noor |        |
 | US-40 | As an author, I want to follow remote authors, so that I can see their entries.                                                                                          | [-]    | Subhan Noor |        |
-| US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. | [ ]  |             |        |
+| US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. | [x]  | Divij Chawla    |        |
 | US-57 | As a node admin, I want to be able to add nodes to share with.                                                                                                            | [-]    | Subhan Noor |        |
 | US-58 | As a node admin, I want to be able to remove nodes and stop sharing with them.                                                                                            | [x]    | Ayub Ali    |        |
 | US-59 | As a node admin, I can prevent nodes from connecting to my node if they don't have a valid username and password.                                                       | [x]    | Ayub Ali    |        |

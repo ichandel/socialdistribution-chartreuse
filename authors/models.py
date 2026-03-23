@@ -1,3 +1,4 @@
+import os
 import uuid
 from mimetypes import guess_type
 
@@ -88,7 +89,10 @@ class Author(models.Model):
             self.profile_image = None
         if self.user:
             if not self.host:
-                self.host = "http://127.0.0.1:8000/"
+                # On Heroku, generate correct fully-qualified URLs using BASE_URL.
+                # Fall back to local dev default when BASE_URL is not set.
+                base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or "http://127.0.0.1:8000"
+                self.host = base_url.rstrip("/") + "/"
             if not self.fqid:
                 self.fqid = self.get_api_url()
             if not self.page:

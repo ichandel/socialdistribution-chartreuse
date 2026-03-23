@@ -139,3 +139,35 @@ class UserStory61DisableNodeTests(TestCase):
             fan_out_entry(self.entry)
 
         mocked_post.assert_called_once()
+
+class UserStory55AdminNodeTests(TestCase):
+    """US-55: Admin can connect to remote nodes by entering URL, username, and password."""
+
+    def test_remote_node_creation_without_code_edit(self):
+        """
+        Simulates the Admin UI saving a new remote node connection to the database
+        using only the URL, username, and password.
+        """
+        node = RemoteNode.objects.create(
+            display_name="Team Chartreuse Target",
+            api_base_url="https://target-node.herokuapp.com/api",
+            outbound_username="our_node_username",
+            outbound_password="our_node_password"
+        )
+        
+        saved_node = RemoteNode.objects.get(id=node.id)
+        
+        self.assertEqual(saved_node.api_base_url, "https://target-node.herokuapp.com/api/")
+        self.assertEqual(saved_node.outbound_username, "our_node_username")
+        self.assertEqual(saved_node.outbound_password, "our_node_password")
+        self.assertTrue(saved_node.is_active)
+
+    def test_remote_node_string_representation(self):
+        """Test the __str__ method displays the correct info for the Admin panel"""
+        node = RemoteNode.objects.create(
+            display_name="Node X",
+            api_base_url="https://nodex.example.com/api/",
+            outbound_username="user",
+            outbound_password="password"
+        )
+        self.assertEqual(str(node), "Node X (https://nodex.example.com/api/)")
