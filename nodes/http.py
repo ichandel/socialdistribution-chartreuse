@@ -8,7 +8,9 @@ logger = logging.getLogger(__name__)
 def post_to_inbox(remote_node, author_fqid, payload):
     """POST a JSON payload to a remote author's inbox using the node's credentials."""
     inbox_url = f"{author_fqid.rstrip('/')}/inbox"
-    auth = (remote_node.outbound_username, remote_node.outbound_password)
+    username = (remote_node.outbound_username or "").strip()
+    password = (remote_node.outbound_password or "").strip()
+    auth = (username, password)
     # Heroku apps on Eco plans can take a few seconds to cold-start.
     # Retry once with a longer timeout before giving up.
     for attempt in (1, 2):

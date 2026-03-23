@@ -3,6 +3,7 @@ import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
+from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -124,8 +125,16 @@ def _basic_auth_user(request):
     if ":" not in decoded:
         return None
     username, password = decoded.split(":", 1)
+    username = username.strip()
+    password = password.strip()
     if not username:
         return None
+    # Prefer standard Django user auth for incoming node credentials.
+    # Fallback to RemoteNode credential matching for compatibility with
+    # earlier deployments that relied on RemoteNode-only auth.
+    auth_user = authenticate(request, username=username, password=password)
+    if auth_user is not None and getattr(auth_user, "is_active", False):
+        return auth_user
     return authenticate_remote_node(username, password)
 
 
