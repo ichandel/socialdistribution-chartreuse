@@ -11,6 +11,8 @@ class Author(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="author_profile",
+        null=True,
+        blank=True,
     )
     fqid = models.URLField(
         unique=True,
@@ -85,10 +87,29 @@ class Author(models.Model):
                 or "application/octet-stream"
             )
             self.profile_image = None
-        if not self.host:
-            self.host = "http://127.0.0.1:8000/"
-        if not self.fqid:
-            self.fqid = self.get_api_url()
-        if not self.page:
-            self.page = self.get_profile_url()
+        if self.user:
+            if not self.host:
+                self.host = "http://127.0.0.1:8000/"
+            if not self.fqid:
+                self.fqid = self.get_api_url()
+            if not self.page:
+                self.page = self.get_profile_url()
         super().save(*args, **kwargs)
+
+
+def get_or_create_remote_author(author_data):
+    """Upsert a proxy Author row for a remote author from their API JSON.
+
+    Remote authors have user=None and are identified by their FQID.
+    """
+    fqid = (author_data.get("id") or "").strip()
+    if not fqid:
+        return None
+    defaults = {
+        "host": author_data.get("host", ""),
+        "display_name": author_data.get("displayName", "Unknown"),
+        "github": author_data.get("github", ""),
+        "page": author_data.get("web", ""),
+    }
+    author, _ = Author.objects.update_or_create(fqid=fqid, defaults=defaults)
+    return author

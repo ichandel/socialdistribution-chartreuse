@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    follow_remote,
     follow_request_approve,
     follow_request_deny,
     follow_requests_page,
@@ -33,5 +34,10 @@ urlpatterns = [
         "follow-requests/<uuid:request_id>/deny/",
         follow_request_deny,
         name="follow-request-deny",
+    ),
+    path(
+        "follow-remote/",
+        follow_remote,
+        name="follow-remote",
     ),
 ]

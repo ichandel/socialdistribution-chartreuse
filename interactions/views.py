@@ -7,9 +7,11 @@ from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 
-from authors.models import Author
+from authors.models import Author, get_or_create_remote_author
 from entries.models import Entry
 from follows.models import FollowRequest, are_friends
 
@@ -470,6 +472,82 @@ def inbox(request, author_serial):
                 "local_author": None,
                 "object_fqid": str(object_fqid).rstrip("/"),
             },
+        )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("entry", "Entry"):
+        author_data = payload.get("author")
+        entry_id = payload.get("id")
+        if not isinstance(author_data, dict) or not entry_id:
+            return JsonResponse({"detail": "Invalid entry payload."}, status=400)
+
+        remote_author = get_or_create_remote_author(author_data)
+        if not remote_author:
+            return JsonResponse({"detail": "Could not resolve author."}, status=400)
+
+        visibility = (payload.get("visibility") or "PUBLIC").upper()
+
+        # A delete notification arrives as visibility=DELETED
+        if visibility == "DELETED":
+            Entry.objects.filter(fqid=str(entry_id)).update(is_deleted=True)
+            return JsonResponse({"status": "ok"}, status=200)
+
+        content_type = payload.get("contentType", "text/plain")
+        content = payload.get("content", "")
+        image_data = None
+        image_name = ""
+
+        # Decode base64-encoded image entries (image/png;base64 etc.)
+        if ";base64" in content_type:
+            base_type = content_type.replace(";base64", "")
+            try:
+                image_data = b64decode(content)
+            except (BinasciiError, ValueError):
+                return JsonResponse({"detail": "Invalid base64 image."}, status=400)
+            content = ""
+            content_type = base_type
+            ext = "png" if "png" in base_type else "jpg"
+            image_name = f"remote_{uuid.uuid4().hex[:8]}.{ext}"
+
+        published = parse_datetime(payload.get("published", "")) or timezone.now()
+
+        if visibility not in ("PUBLIC", "UNLISTED", "FRIENDS"):
+            visibility = "PUBLIC"
+
+        Entry.objects.update_or_create(
+            fqid=str(entry_id),
+            defaults={
+                "author": remote_author,
+                "title": payload.get("title", "Untitled"),
+                "content": content,
+                "content_type": content_type,
+                "visibility": visibility,
+                "published_at": published,
+                "image_data": image_data,
+                "image_name": image_name,
+                "is_deleted": False,
+            },
+        )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("follow", "Follow"):
+        actor_data = payload.get("actor")
+        object_data = payload.get("object")
+        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+            return JsonResponse({"detail": "Invalid follow payload."}, status=400)
+
+        local_author = Author.objects.filter(id=author_serial).first()
+        if not local_author:
+            return JsonResponse({"detail": "Author not found."}, status=404)
+
+        remote_actor = get_or_create_remote_author(actor_data)
+        if not remote_actor:
+            return JsonResponse({"detail": "Could not resolve actor."}, status=400)
+
+        FollowRequest.objects.get_or_create(
+            actor=remote_actor,
+            object=local_author,
+            defaults={"status": FollowRequest.STATUS_PENDING},
         )
         return JsonResponse({"status": "ok"}, status=200)
 

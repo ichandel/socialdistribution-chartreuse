@@ -171,6 +171,8 @@ def author_entries(request, author_id):
             image_name=image_name,
             published_at=timezone.now(),
         )
+        from nodes.outbound import fan_out_entry
+        fan_out_entry(entry)
         return JsonResponse(_entry_payload(request, entry), status=201)
 
     return HttpResponseNotAllowed(["GET", "POST"])
@@ -210,6 +212,8 @@ def author_entry_detail(request, author_id, entry_serial):
         if data["content_type"] not in {"image/png", "image/jpeg"}:
             entry.clear_image()
         entry.save()
+        from nodes.outbound import fan_out_entry
+        fan_out_entry(entry)
         return JsonResponse(_entry_payload(request, entry))
 
     if request.method == "DELETE":
@@ -221,6 +225,8 @@ def author_entry_detail(request, author_id, entry_serial):
             return JsonResponse({}, status=204)
         entry.is_deleted = True
         entry.save(update_fields=["is_deleted"])
+        from nodes.outbound import fan_out_delete
+        fan_out_delete(entry)
         return JsonResponse({}, status=204)
 
     return HttpResponseNotAllowed(["GET", "PUT", "DELETE"])

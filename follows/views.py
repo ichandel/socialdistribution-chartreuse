@@ -1,5 +1,6 @@
 import json
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -309,3 +310,83 @@ def check_follower(request, author_id, foreign_author_id):
         return JsonResponse(_author_to_json(request, foreign_author), status=200)
     else:
         return JsonResponse({"error": "Not a follower"}, status=404)
+
+
+@login_required
+def follow_remote(request):
+    """Page + handler: follow an author on another node by their API URL."""
+    if request.method != "POST":
+        return render(request, "follows/follow_remote.html")
+
+    remote_url = request.POST.get("remote_url", "").strip().rstrip("/")
+    if not remote_url:
+        messages.error(request, "Please enter a remote author URL.")
+        return render(request, "follows/follow_remote.html")
+
+    from nodes.models import RemoteNode
+    from nodes.http import post_to_inbox, get_remote_resource
+    from authors.models import get_or_create_remote_author
+    from interactions.views import _author_payload
+
+    # Derive the API base so we can match a configured RemoteNode.
+    # e.g. http://node2/api/authors/222 -> http://node2/api/
+    if "/authors/" in remote_url:
+        api_base = remote_url.split("/authors/")[0] + "/"
+    else:
+        messages.error(request, "URL does not look like a valid author API URL.")
+        return render(request, "follows/follow_remote.html")
+
+    node = RemoteNode.objects.filter(api_base_url=api_base, is_active=True).first()
+    if not node:
+        messages.error(request, "No configured remote node matches that URL.")
+        return render(request, "follows/follow_remote.html")
+
+    author_data = get_remote_resource(node, remote_url)
+    if not author_data or author_data.get("type") != "author":
+        messages.error(request, "Could not fetch remote author profile.")
+        return render(request, "follows/follow_remote.html")
+
+    remote_author = get_or_create_remote_author(author_data)
+    current = _current_author(request)
+
+    # Per spec: "Just show them as followed!" — mark APPROVED immediately.
+    fr, created = FollowRequest.objects.get_or_create(
+        actor=current, object=remote_author,
+        defaults={"status": FollowRequest.STATUS_APPROVED},
+    )
+    if not created and fr.status != FollowRequest.STATUS_APPROVED:
+        fr.status = FollowRequest.STATUS_APPROVED
+        fr.save(update_fields=["status", "updated_at"])
+
+    # Notify the remote node so it knows about the follow.
+    follow_payload = {
+        "type": "follow",
+        "summary": f"{current.display_name} wants to follow {remote_author.display_name}",
+        "actor": _author_payload(request, current),
+        "object": author_data,
+    }
+    inbox_resp = post_to_inbox(node, remote_author.fqid, follow_payload)
+
+    if inbox_resp is None:
+        messages.warning(
+            request,
+            "You're following them on this node, but notifying their server failed "
+            "(connection error). Is the other runserver running and the URL correct?",
+        )
+    elif inbox_resp.status_code >= 400:
+        detail = ""
+        try:
+            payload = inbox_resp.json()
+            detail = payload.get("detail", str(payload))
+        except (ValueError, TypeError):
+            detail = (inbox_resp.text or "")[:300]
+        messages.warning(
+            request,
+            f"Their inbox returned HTTP {inbox_resp.status_code}: {detail}. "
+            "On the other node, create a Django User whose username and password match "
+            "this node's Remote node → Outbound username/password (used when we POST to them).",
+        )
+    else:
+        messages.success(request, f"Now following {remote_author.display_name}.")
+
+    return redirect("author-profile-page", author_id=remote_author.id)

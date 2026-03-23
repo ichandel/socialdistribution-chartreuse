@@ -244,6 +244,7 @@
                     <a href="{% url 'stream-page' %}">Stream</a>
                     <a href="{% url 'author-list-page' %}">Authors</a>
                     <a href="{% url 'follow-requests-page' %}">Follow requests</a>
+                    <a href="{% url 'follow-remote' %}">Follow remote</a>
                     <form class="inline-form" method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
                         <button type="submit" class="link-button">Logout</button>

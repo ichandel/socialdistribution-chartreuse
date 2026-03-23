@@ -5,3 +5,4 @@ bleach
 psycopg[binary]
 gunicorn
 whitenoise
+requests

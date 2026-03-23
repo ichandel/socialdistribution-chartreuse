@@ -429,3 +429,114 @@ Example like object response:
   - `X-Frame-Options: DENY`
   - `Referrer-Policy: same-origin`
 - Markdown/text rendering for entries is sanitized before HTML output to reduce script injection risk.
+
+## Node-to-Node Federation (Part 3)
+
+### Remote Node Management (US-57)
+
+Remote nodes are managed through the Django admin panel at `/admin/nodes/remotenode/`.
+
+**To add a remote node:**
+
+1. Go to Django admin -> Remote nodes -> Add
+2. Enter the remote node's display name, API base URL (e.g. `https://teammate.herokuapp.com/api/`), and the outbound username/password your node uses when calling their API.
+3. Check `is_active` to enable sharing (default on).
+
+**To stop sharing (US-58):** Delete the RemoteNode entry or uncheck `is_active`.
+
+**To disable a connection (US-61):** Uncheck `is_active` on the RemoteNode.
+
+**Inbound authentication:** For a remote node to POST to your inbox, the remote node admin needs a Django User account on your node. Create one in Django admin -> Users. Share those credentials with the other team. All inbox POSTs require HTTP Basic Auth against a Django User.
+
+### Inbox API — Entry, Follow, Delete (Part 3 additions)
+
+**URL:** `POST /api/authors/{AUTHOR_SERIAL}/inbox`  
+**Authentication:** HTTP Basic Auth (remote node credentials)
+
+The inbox now handles these additional types alongside the existing `comment` and `like`/`Like`:
+
+**type: "entry"** — Receive a new or updated entry from a remote node.
+
+```json
+{
+  "type": "entry",
+  "id": "http://node2/api/authors/222/entries/249",
+  "title": "Hello from node2",
+  "contentType": "text/plain",
+  "content": "Entry body text",
+  "visibility": "PUBLIC",
+  "published": "2026-03-20T12:00:00+00:00",
+  "author": {
+    "type": "author",
+    "id": "http://node2/api/authors/222",
+    "host": "http://node2/api/",
+    "displayName": "Lara Croft",
+    "web": "http://node2/authors/222"
+  }
+}
+```
+
+- Upserts the entry by its FQID (`id` field). If the entry already exists locally, it is updated.
+- Image entries arrive with `contentType: "image/png;base64"` and base64-encoded `content`. The inbox decodes and stores the binary data.
+
+**type: "entry" with visibility "DELETED"** — Delete notification for a previously received entry.
+
+```json
+{
+  "type": "entry",
+  "id": "http://node2/api/authors/222/entries/249",
+  "visibility": "DELETED",
+  "author": { "type": "author", "id": "http://node2/api/authors/222" }
+}
+```
+
+- Sets `is_deleted=True` on the matching local entry (looked up by FQID).
+
+**type: "follow"** — Remote author wants to follow a local author.
+
+```json
+{
+  "type": "follow",
+  "summary": "Greg wants to follow Lara",
+  "actor": {
+    "type": "author",
+    "id": "http://node1/api/authors/111",
+    "host": "http://node1/api/",
+    "displayName": "Greg Johnson",
+    "web": "http://node1/authors/111"
+  },
+  "object": {
+    "type": "author",
+    "id": "http://node2/api/authors/222",
+    "host": "http://node2/api/",
+    "displayName": "Lara Croft"
+  }
+}
+```
+
+- Creates a PENDING FollowRequest with actor = remote author proxy, object = local author.
+- The local author can approve or deny via the existing `/follow-requests/` page.
+
+### Outbound Fan-out (US-09, US-11, US-17, US-37)
+
+When a local author creates, edits, or deletes an entry, the node automatically pushes the entry to the inboxes of all eligible remote followers:
+
+- **PUBLIC/UNLISTED entries:** sent to all remote followers.
+- **FRIENDS entries:** sent only to remote mutual friends.
+- **Edits (US-11):** re-send the updated entry to the same recipients.
+- **Deletes (US-17):** send the entry with `visibility: "DELETED"` to the same recipients.
+- **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
+
+Fan-out is triggered automatically after both API and browser entry operations.
+
+### Follow Remote Author (US-40)
+
+**Browser:** `/follow-remote/` — form to follow a remote author by entering their full API URL.
+
+1. User enters the remote author's FQID URL (e.g. `https://node2.herokuapp.com/api/authors/222`).
+2. The node fetches the author's profile from the remote node using configured credentials.
+3. Creates a local proxy Author row for the remote author (user=None).
+4. Creates a FollowRequest with status APPROVED (per spec: "Just show them as followed!").
+5. POSTs a follow request object to the remote author's inbox so their node knows.
+
+After following, the remote author's entries sent to this node's inbox will appear in the stream.
