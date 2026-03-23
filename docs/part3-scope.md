@@ -39,10 +39,10 @@ Legend: `[ ]` not started, `[-]` in progress, `[x]` done
 | US-40 | As an author, I want to follow remote authors, so that I can see their entries.                                                                                          | [-]    | Subhan Noor |        |
 | US-55 | As a node admin, I want to be able to connect to remote nodes by entering only the URL of the remote node, a username, and a password, so that I don't have to edit code. | [ ]  |             |        |
 | US-57 | As a node admin, I want to be able to add nodes to share with.                                                                                                            | [-]    | Subhan Noor |        |
-| US-58 | As a node admin, I want to be able to remove nodes and stop sharing with them.                                                                                            | [ ]    |             |        |
-| US-59 | As a node admin, I can prevent nodes from connecting to my node if they don't have a valid username and password.                                                       | [ ]    |             |        |
+| US-58 | As a node admin, I want to be able to remove nodes and stop sharing with them.                                                                                            | [-]    | Ayub Ali    |        |
+| US-59 | As a node admin, I can prevent nodes from connecting to my node if they don't have a valid username and password.                                                       | [-]    | Ayub Ali    |        |
 | US-60 | As a node admin, node to node connections can be authenticated with HTTP Basic Auth, so that I don't have to deal with tokens.                                          | [ ]    |             |        |
-| US-61 | As a node admin, I can disable the node to node interfaces for connections that I no longer want, in case another node goes bad.                                        | [ ]    |             |        |
+| US-61 | As a node admin, I can disable the node to node interfaces for connections that I no longer want, in case another node goes bad.                                        | [-]    | Ayub Ali    |        |
 | US-67 | As a node admin, I want the API objects (authors, entries, etc.) to be identified by their full URL, to prevent collisions with other node's numbering schemes.         | [ ]    |             |        |
 
 ## Part 3 Delivery Focus
