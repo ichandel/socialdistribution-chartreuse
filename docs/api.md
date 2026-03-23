@@ -444,6 +444,9 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 
 **To stop sharing (US-58):** Delete the RemoteNode entry or uncheck `is_active`.
 
+- Current implementation does not expose a dedicated REST endpoint for node removal; this is managed via Django admin (`/admin/nodes/remotenode/`).
+- Effect of removal for US-58: outbound fan-out resolves destination nodes from active `RemoteNode` records, so deleting a node stops future outbound sharing to that node.
+
 **To disable a connection (US-61):** Uncheck `is_active` on the RemoteNode.
 
 **Inbound authentication:** For a remote node to POST to your inbox, the remote node admin needs a Django User account on your node. Create one in Django admin -> Users. Share those credentials with the other team. All inbox POSTs require HTTP Basic Auth against a Django User.
@@ -528,6 +531,11 @@ When a local author creates, edits, or deletes an entry, the node automatically 
 - **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
 
 Fan-out is triggered automatically after both API and browser entry operations.
+
+US-58 behavior detail:
+
+- If a `RemoteNode` record is removed, that node is no longer eligible in outbound node resolution.
+- Existing local content remains; the change affects future share attempts.
 
 ### Follow Remote Author (US-40)
 

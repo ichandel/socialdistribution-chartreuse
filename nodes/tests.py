@@ -1,0 +1,80 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from authors.models import Author
+from entries.models import Entry
+from follows.models import FollowRequest
+
+from .models import RemoteNode
+from .outbound import fan_out_entry
+
+
+class UserStory58RemoveNodeTests(TestCase):
+    """US-58: removing nodes stops sharing to that node."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.local_user = user_model.objects.create_user(
+            username="us58_local",
+            password="StrongPass123!",
+        )
+        self.local_author = Author.objects.get(user=self.local_user)
+        self.local_author.host = "http://127.0.0.1:8000/"
+        self.local_author.save()
+
+        # Remote authors are stored as proxy authors (user=None).
+        self.remote_author = Author.objects.create(
+            user=None,
+            fqid="https://node-b.example.com/api/authors/222",
+            host="https://node-b.example.com/",
+            display_name="Remote Author",
+            page="https://node-b.example.com/authors/222",
+        )
+
+        FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.local_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+
+        self.entry = Entry.objects.create(
+            author=self.local_author,
+            title="US58 entry",
+            content="hello",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+
+    def test_entry_is_shared_when_remote_node_exists(self):
+        node = RemoteNode.objects.create(
+            display_name="Node B",
+            api_base_url="https://node-b.example.com/api/",
+            outbound_username="node-b-user",
+            outbound_password="node-b-pass",
+            is_active=True,
+        )
+
+        with patch("nodes.outbound.post_to_inbox") as mocked_post:
+            fan_out_entry(self.entry)
+
+        mocked_post.assert_called_once()
+        called_node, called_fqid, called_payload = mocked_post.call_args[0]
+        self.assertEqual(called_node.id, node.id)
+        self.assertEqual(called_fqid, self.remote_author.fqid)
+        self.assertEqual(called_payload["type"], "entry")
+
+    def test_entry_is_not_shared_after_node_removed(self):
+        RemoteNode.objects.create(
+            display_name="Node B",
+            api_base_url="https://node-b.example.com/api/",
+            outbound_username="node-b-user",
+            outbound_password="node-b-pass",
+            is_active=True,
+        ).delete()
+
+        with patch("nodes.outbound.post_to_inbox") as mocked_post:
+            fan_out_entry(self.entry)
+
+        mocked_post.assert_not_called()

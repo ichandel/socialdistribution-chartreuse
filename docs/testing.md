@@ -169,6 +169,11 @@ python manage.py test
   - UI and API responses include anti-XSS/security headers (`nosniff`, `DENY` frame policy, same-origin referrer policy)
   - browser fetches in entry detail use same-origin relative `/api/...` paths
 
+- **US-58 (remove nodes and stop sharing):**
+  - node fan-out tests verify sharing is attempted when a matching remote node exists
+  - removing that remote node record stops outbound sharing for future fan-out attempts
+  - tests: `nodes.tests.UserStory58RemoveNodeTests`
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -235,5 +240,30 @@ US-66 validation checks:
 
 ```bash
 python manage.py test authors.tests.UiSameOriginSecurityTests
+```
+
+US-58 validation checks:
+
+```bash
+python manage.py test nodes.tests.UserStory58RemoveNodeTests -v 2
+```
+
+US-58 manual verification:
+
+```bash
+# 1) start app and login as admin at /admin/
+python manage.py runserver
+
+# 2) add a RemoteNode in admin:
+#    /admin/nodes/remotenode/add/
+#    set display_name, api_base_url, outbound_username, outbound_password, is_active=True
+
+# 3) trigger fan-out by creating/updating a PUBLIC entry (UI or API)
+
+# 4) remove that RemoteNode in admin
+#    /admin/nodes/remotenode/
+
+# 5) trigger fan-out again by creating/updating a PUBLIC entry
+#    expected: the removed node is no longer selected for outbound sharing
 ```
 
