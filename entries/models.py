@@ -21,8 +21,6 @@ class Entry(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name="entries")
     title = models.CharField(max_length=200)
     content = models.TextField(blank=True, default="")
-    # Legacy disk-backed field kept temporarily for migration compatibility.
-    image = models.ImageField(upload_to="entries/", blank=True, null=True)
     image_data = models.BinaryField(blank=True, null=True)
     image_name = models.CharField(max_length=255, blank=True, default="")
     content_type = models.CharField(
@@ -60,7 +58,7 @@ class Entry(models.Model):
 
     @property
     def has_image(self):
-        return bool(self.image_data) or bool(self.image)
+        return bool(self.image_data)
 
     def set_image_from_upload(self, uploaded_file):
         if not uploaded_file:
@@ -68,19 +66,7 @@ class Entry(models.Model):
         uploaded_file.seek(0)
         self.image_data = uploaded_file.read()
         self.image_name = uploaded_file.name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-        self.image = None
 
     def clear_image(self):
         self.image_data = None
         self.image_name = ""
-        self.image = None
-
-    def save(self, *args, **kwargs):
-        # Avoid writing newly uploaded entry images to filesystem storage.
-        if self.image and hasattr(self.image, "_committed") and not self.image._committed:
-            uploaded = self.image.file
-            uploaded.seek(0)
-            self.image_data = uploaded.read()
-            self.image_name = (self.image.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-            self.image = None
-        super().save(*args, **kwargs)
