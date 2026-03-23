@@ -193,10 +193,10 @@ python manage.py test
     - `interactions.tests.InteractionApiTests` inbox auth cases
 
 - **US-67 (API objects use full URL identifiers):**
-  - author payloads return full FQIDs 
+  - author payloads return full FQIDs
   - entry create responses return full entry IDs and nested author FQIDs
   - comment and like create responses return full URL IDs and full URL object references
-  - follow-request list/detail responses return full URL IDs 
+  - follow-request list/detail responses return full URL IDs
   - tests that pertain to this US are incorporated in tests under:
     - `entries.tests.EntryApiTests`
     - `interactions.tests.InteractionApiTests`
