@@ -37,6 +37,8 @@ class Entry(models.Model):
     )
     published_at = models.DateTimeField(default=timezone.now)
     is_deleted = models.BooleanField(default=False)
+    # Full URL ID from remote node; null for locally created entries.
+    fqid = models.URLField(max_length=500, unique=True, null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     # US-04: stable id used to deduplicate GitHub-sourced entries; null for regular entries

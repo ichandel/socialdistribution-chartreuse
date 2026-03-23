@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'entries',
     'interactions',
     'follows',
+    'nodes',
 ]
 
 MIDDLEWARE = [
