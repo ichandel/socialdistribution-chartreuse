@@ -184,6 +184,16 @@ python manage.py test
   - re-enabling (`is_active=True`) restores fan-out delivery to that node
   - tests: `nodes.tests.UserStory61DisableNodeTests`
 
+- **US-67 (API objects use full URL identifiers):**
+  - author payloads return full FQIDs 
+  - entry create responses return full entry IDs and nested author FQIDs
+  - comment and like create responses return full URL IDs and full URL object references
+  - follow-request list/detail responses return full URL IDs 
+  - tests that pertain to this US are incorporated in tests under:
+    - `entries.tests.EntryApiTests`
+    - `interactions.tests.InteractionApiTests`
+    - `follows.tests.FollowRequestsApiTests`
+
 ## Manual test commands (US-62)
 
 From repository root:

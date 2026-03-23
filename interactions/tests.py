@@ -185,6 +185,7 @@ class InteractionApiTests(TestCase):
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertEqual(data["type"], "comment")
+        self.assertEqual(data["author"]["id"], self.author.fqid)
         self.assertEqual(data["comment"], "Public comment")
         self.assertEqual(data["entry"], self.entry_fqid)
         self.assertTrue(Comment.objects.filter(id=data["id"]).exists())
@@ -369,17 +370,19 @@ class InteractionApiTests(TestCase):
 
     def test_author_can_like_public_entry(self):
         self._login_comment_author()
-        response = self._post_like(self.author.id, self.entry.id)
+        response = self._post_like(self.entry_author.id, self.entry.id)
 
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertEqual(data["type"], "like")
+        self.assertEqual(data["author"]["id"], self.author.fqid)
+        self.assertEqual(data["object"], self.entry_fqid)
         self.assertTrue(Like.objects.filter(id=data["id"]).exists())
 
     def test_author_cannot_like_entry_twice(self):
         self._login_comment_author()
-        first = self._post_like(self.author.id, self.entry.id)
-        second = self._post_like(self.author.id, self.entry.id)
+        first = self._post_like(self.entry_author.id, self.entry.id)
+        second = self._post_like(self.entry_author.id, self.entry.id)
 
         self.assertEqual(first.status_code, 201)
         self.assertEqual(second.status_code, 200)
@@ -389,16 +392,16 @@ class InteractionApiTests(TestCase):
 
     def test_author_can_unlike_entry(self):
         self._login_comment_author()
-        create_response = self._post_like(self.author.id, self.entry.id)
+        create_response = self._post_like(self.entry_author.id, self.entry.id)
         self.assertEqual(create_response.status_code, 201)
 
-        delete_response = self.client.delete(self._entry_likes_url(self.author.id, self.entry.id))
+        delete_response = self.client.delete(self._entry_likes_url(self.entry_author.id, self.entry.id))
         self.assertEqual(delete_response.status_code, 204)
         self.assertEqual(Like.objects.count(), 0)
 
     def test_get_likes_on_entry_correct_json_format(self):
         self._login_comment_author()
-        self._post_like(self.author.id, self.entry.id)
+        self._post_like(self.entry_author.id, self.entry.id)
 
         response = self.client.get(self._entry_likes_url(self.entry_author.id, self.entry.id))
         self.assertEqual(response.status_code, 200)
@@ -416,8 +419,8 @@ class InteractionApiTests(TestCase):
             content_type="text/plain",
             visibility="PUBLIC",
         )
-        self._post_like(self.author.id, self.entry.id)
-        self._post_like(self.author.id, second_entry.id)
+        self._post_like(self.entry_author.id, self.entry.id)
+        self._post_like(self.entry_author.id, second_entry.id)
 
         response = self.client.get(f"/api/authors/{self.author.id}/liked")
         self.assertEqual(response.status_code, 200)
@@ -428,7 +431,7 @@ class InteractionApiTests(TestCase):
 
     def test_get_single_like(self):
         self._login_comment_author()
-        create_response = self._post_like(self.author.id, self.entry.id)
+        create_response = self._post_like(self.entry_author.id, self.entry.id)
         self.assertEqual(create_response.status_code, 201)
         created = create_response.json()
         like_serial = created["id"].split("/liked/", 1)[1]
@@ -472,7 +475,7 @@ class InteractionApiTests(TestCase):
 
     def test_like_id_is_full_url_fqid(self):
         self._login_comment_author()
-        response = self._post_like(self.author.id, self.entry.id)
+        response = self._post_like(self.entry_author.id, self.entry.id)
 
         self.assertEqual(response.status_code, 201)
         data = response.json()
@@ -480,7 +483,7 @@ class InteractionApiTests(TestCase):
         self.assertIn("/liked/", data["id"])
 
     def test_non_authenticated_cannot_like(self):
-        response = self._post_like(self.author.id, self.entry.id)
+        response = self._post_like(self.entry_author.id, self.entry.id)
 
         self.assertIn(response.status_code, [401, 403])
         data = response.json()
