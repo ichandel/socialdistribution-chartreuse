@@ -117,3 +117,27 @@ def fan_out_delete(entry):
         node = _node_for_author(recipient)
         if node:
             post_to_inbox(node, recipient.fqid, payload)
+
+
+def fan_out_unfollow(actor, remote_object):
+    """Notify a remote author's node that a local author has unfollowed them.
+
+    Sends an 'unfollow' type payload to the remote author's inbox so their node
+    can remove or mark the corresponding FollowRequest row.
+    actor        -- the local Author who is unfollowing
+    remote_object -- the remote Author proxy being unfollowed
+    """
+    node = _node_for_author(remote_object)
+    if not node:
+        logger.warning(
+            "fan_out_unfollow: no active RemoteNode found for host %s",
+            remote_object.host,
+        )
+        return
+    payload = {
+        "type": "unfollow",
+        "summary": f"{actor.display_name} unfollowed {remote_object.display_name}",
+        "actor": _build_author_data(actor),
+        "object": _build_author_data(remote_object),
+    }
+    post_to_inbox(node, remote_object.fqid, payload)

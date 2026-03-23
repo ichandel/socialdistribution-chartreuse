@@ -131,6 +131,9 @@ def follow_action(request, author_id):
         if fr is None:
             return JsonResponse({"error": "Not following this author"}, status=404)
         fr.delete()
+        if author.user_id is None:
+            from nodes.outbound import fan_out_unfollow
+            fan_out_unfollow(current, author)
         return HttpResponse(status=204)
 
     return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -219,11 +222,14 @@ def follow_web_delete(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     current = _current_author(request)
     if current is not None:
-        FollowRequest.objects.filter(
+        deleted, _ = FollowRequest.objects.filter(
             actor=current,
             object=author,
             status=FollowRequest.STATUS_APPROVED,
         ).delete()
+        if deleted and author.user_id is None:
+            from nodes.outbound import fan_out_unfollow
+            fan_out_unfollow(current, author)
     return redirect("author-profile-page", author_id=author_id)
 
 

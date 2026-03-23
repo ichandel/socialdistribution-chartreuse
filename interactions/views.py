@@ -1,8 +1,10 @@
 import json
+import os
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
+from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -138,8 +140,16 @@ def _basic_auth_user(request):
     password = password.strip()
     if not username:
         return None
-    # US-59: only credentials registered as active remote node credentials
-    # may access inbox endpoints.
+    # Optional compatibility mode:
+    # allow standard Django user credentials for inbound node auth when enabled.
+    allow_user_fallback = os.getenv("INBOX_ALLOW_DJANGO_USER_AUTH", "0") == "1"
+    if allow_user_fallback:
+        auth_user = authenticate(request, username=username, password=password)
+        if auth_user is not None and getattr(auth_user, "is_active", False):
+            return auth_user
+
+    # US-59 default: only credentials registered as active remote node
+    # credentials may access inbox endpoints.
     return authenticate_remote_node(username, password)
 
 
@@ -566,6 +576,26 @@ def inbox(request, author_serial):
             object=local_author,
             defaults={"status": FollowRequest.STATUS_PENDING},
         )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("unfollow", "Unfollow"):
+        actor_data = payload.get("actor")
+        object_data = payload.get("object")
+        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+            return JsonResponse({"detail": "Invalid unfollow payload."}, status=400)
+
+        local_author = Author.objects.filter(id=author_serial).first()
+        if not local_author:
+            return JsonResponse({"detail": "Author not found."}, status=404)
+
+        remote_actor = get_or_create_remote_author(actor_data)
+        if not remote_actor:
+            return JsonResponse({"detail": "Could not resolve actor."}, status=400)
+
+        FollowRequest.objects.filter(
+            actor=remote_actor,
+            object=local_author,
+        ).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
     return JsonResponse({"detail": "Invalid type."}, status=400)
