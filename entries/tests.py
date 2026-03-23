@@ -98,7 +98,8 @@ class EntryBrowserFlowTests(TestCase):
             content="",
             content_type="image/png",
             visibility="PUBLIC",
-            image=image_file,
+            image_data=image_file.read(),
+            image_name="hosted.png",
         )
 
         response = self.client.get(reverse("entry-list"))
@@ -126,7 +127,8 @@ class EntryBrowserFlowTests(TestCase):
             content="",
             content_type="image/png",
             visibility="FRIENDS",
-            image=image_file,
+            image_data=image_file.read(),
+            image_name="friends.png",
         )
 
         image_url = reverse("entry-image", args=[entry.id])
@@ -324,7 +326,7 @@ class EntryBrowserFlowTests(TestCase):
         entry = Entry.objects.create(
             author=self.author,
             title="Post with image link",
-            content='Here is a picture: ![a diagram](/media/entries/diagram.png)',
+            content="Here is a picture: ![a diagram](http://testserver/entries/99/image/)",
             content_type="text/markdown",
             visibility="PUBLIC",
         )
@@ -332,7 +334,7 @@ class EntryBrowserFlowTests(TestCase):
 
         rendered = render_entry_content(entry)
         self.assertIn("<img", rendered)
-        self.assertIn('src="/media/entries/diagram.png"', rendered)
+        self.assertIn('src="http://testserver/entries/99/image/"', rendered)
         self.assertIn('alt="a diagram"', rendered)
         self.assertIn("Here is a picture:", rendered)
 
@@ -501,7 +503,8 @@ class EntryBrowserFlowTests(TestCase):
             content="",
             content_type="image/png",
             visibility="PUBLIC",
-            image=image_file,
+            image_data=image_file.read(),
+            image_name="test.png",
         )
 
         self.client.login(username="entryuser", password="entrypass123")
@@ -538,7 +541,8 @@ class EntryBrowserFlowTests(TestCase):
             content="",
             content_type="image/png",
             visibility="PUBLIC",
-            image=image_file,
+            image_data=image_file.read(),
+            image_name="keep.png",
         )
 
         self.client.login(username="entryuser", password="entrypass123")
@@ -574,7 +578,8 @@ class EntryBrowserFlowTests(TestCase):
             content="",
             content_type="image/png",
             visibility="PUBLIC",
-            image=image_file,
+            image_data=image_file.read(),
+            image_name="switch.png",
         )
 
         self.client.login(username="entryuser", password="entrypass123")
@@ -794,7 +799,6 @@ class FriendsOnlyEntryAccessTests(TestCase):
 # https://chatgpt.com/, March 14, 2026 "How can I test the presence of an object in Django's built-in Admin Panel UI?"
 @override_settings(
     STORAGES={
-        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
         "staticfiles": {
             "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
         },
@@ -875,6 +879,8 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 201)
         payload = response.json()
         self.assertEqual(payload["type"], "entry")
+        self.assertTrue(payload["id"].startswith("http://127.0.0.1:8000/api/authors/"))
+        self.assertEqual(payload["author"]["id"], self.owner.fqid)
         self.assertEqual(payload["title"], "API post")
         self.assertEqual(payload["contentType"], "text/plain")
         self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())

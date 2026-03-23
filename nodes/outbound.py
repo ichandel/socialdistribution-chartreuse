@@ -1,5 +1,6 @@
 import base64
 import logging
+import os
 
 from follows.models import FollowRequest
 
@@ -10,20 +11,32 @@ logger = logging.getLogger(__name__)
 
 
 def _build_author_data(author):
+    if author.user_id:
+        # Local author: build canonical URLs from deployment base URL when set.
+        base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or author.host
+        base_url = base_url.rstrip("/")
+        author_id = f"{base_url}/api/authors/{author.id}"
+        author_host = f"{base_url}/api/"
+        author_web = f"{base_url}/authors/{author.id}"
+    else:
+        author_id = author.fqid
+        author_host = author.host
+        author_web = author.page
     return {
         "type": "author",
-        "id": author.fqid,
-        "host": author.host,
+        "id": author_id,
+        "host": author_host,
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": "",
-        "web": author.page,
+        "web": author_web,
     }
 
 
 def _build_entry_payload(entry, override_visibility=None):
     author = entry.author
-    entry_fqid = f"{author.fqid.rstrip('/')}/entries/{entry.id}"
+    author_data = _build_author_data(author)
+    entry_fqid = f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
     content = entry.content
     content_type = entry.content_type
 
@@ -41,7 +54,7 @@ def _build_entry_payload(entry, override_visibility=None):
         "content": content,
         "visibility": override_visibility or entry.visibility,
         "published": entry.published_at.isoformat(),
-        "author": _build_author_data(author),
+        "author": author_data,
     }
 
 
@@ -104,3 +117,27 @@ def fan_out_delete(entry):
         node = _node_for_author(recipient)
         if node:
             post_to_inbox(node, recipient.fqid, payload)
+
+
+def fan_out_unfollow(actor, remote_object):
+    """Notify a remote author's node that a local author has unfollowed them.
+
+    Sends an 'unfollow' type payload to the remote author's inbox so their node
+    can remove or mark the corresponding FollowRequest row.
+    actor        -- the local Author who is unfollowing
+    remote_object -- the remote Author proxy being unfollowed
+    """
+    node = _node_for_author(remote_object)
+    if not node:
+        logger.warning(
+            "fan_out_unfollow: no active RemoteNode found for host %s",
+            remote_object.host,
+        )
+        return
+    payload = {
+        "type": "unfollow",
+        "summary": f"{actor.display_name} unfollowed {remote_object.display_name}",
+        "actor": _build_author_data(actor),
+        "object": _build_author_data(remote_object),
+    }
+    post_to_inbox(node, remote_object.fqid, payload)

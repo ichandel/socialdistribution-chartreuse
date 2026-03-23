@@ -1,3 +1,4 @@
+import os
 import uuid
 from mimetypes import guess_type
 
@@ -24,10 +25,6 @@ class Author(models.Model):
     description = models.TextField(blank=True)
     github = models.URLField(blank=True)
     
-    # legacy disk-backed field kept for transition; new uploads are stored in db fields below.
-    # should be safe to delete later once everyone is updated to db-stored images, double check usage first though
-    profile_image = models.ImageField(upload_to="profiles/", blank=True, null=True)
-
     profile_image_data = models.BinaryField(blank=True, null=True)
     profile_image_name = models.CharField(max_length=255, blank=True, default="")
     profile_image_content_type = models.CharField(max_length=100, blank=True, default="")
@@ -53,7 +50,7 @@ class Author(models.Model):
 
     @property
     def has_profile_image(self):
-        return bool(self.profile_image_data) or bool(self.profile_image)
+        return bool(self.profile_image_data)
 
     def set_profile_image_from_upload(self, uploaded_file):
         if not uploaded_file:
@@ -66,30 +63,36 @@ class Author(models.Model):
             or guess_type(self.profile_image_name)[0]
             or "application/octet-stream"
         )
-        self.profile_image = None
+        if hasattr(self, "profile_image"):
+            self.profile_image = None
 
     def clear_profile_image(self):
         self.profile_image_data = None
         self.profile_image_name = ""
         self.profile_image_content_type = ""
-        self.profile_image = None
+        if hasattr(self, "profile_image"):
+            self.profile_image = None
 
     def save(self, *args, **kwargs):
-        # Keep profile images out of filesystem storage for new uploads
-        if self.profile_image and hasattr(self.profile_image, "_committed") and not self.profile_image._committed:
-            uploaded = self.profile_image.file
+        # Keep profile images out of filesystem storage for new uploads.
+        legacy_profile_image = getattr(self, "profile_image", None)
+        if legacy_profile_image and hasattr(legacy_profile_image, "_committed") and not legacy_profile_image._committed:
+            uploaded = legacy_profile_image.file
             uploaded.seek(0)
             self.profile_image_data = uploaded.read()
-            self.profile_image_name = (self.profile_image.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+            self.profile_image_name = (legacy_profile_image.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
             self.profile_image_content_type = (
-                getattr(self.profile_image.file, "content_type", "")
+                getattr(legacy_profile_image.file, "content_type", "")
                 or guess_type(self.profile_image_name)[0]
                 or "application/octet-stream"
             )
             self.profile_image = None
         if self.user:
             if not self.host:
-                self.host = "http://127.0.0.1:8000/"
+                # On Heroku, generate correct fully-qualified URLs using BASE_URL.
+                # Fall back to local dev default when BASE_URL is not set.
+                base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or "http://127.0.0.1:8000"
+                self.host = base_url.rstrip("/") + "/"
             if not self.fqid:
                 self.fqid = self.get_api_url()
             if not self.page:

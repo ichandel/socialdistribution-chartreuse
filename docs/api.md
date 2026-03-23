@@ -306,7 +306,7 @@ Example response:
   "type": "follow-requests",
   "follow_requests": [
     {
-      "id": "uuid",
+      "id": "http://127.0.0.1:8000/api/follow-requests/7c66f20f-78d6-4ce2-b27b-3572b9b44db3/",
       "actor": { "type": "author", "id": "...", "displayName": "...", ... },
       "status": "PENDING",
       "created_at": "2025-01-01T12:00:00Z"
@@ -316,6 +316,18 @@ Example response:
 ```
 
 **PUT** `/api/follow-requests/{REQUEST_ID}/` — approve or deny. Body: `{"status": "APPROVED"}` or `"DENIED"`. Only the person being followed can update. 200 returns updated request; 400 bad status, 403 not yours, 404, 405.
+
+### Full URL object identifiers (US-67)
+
+- API objects are identified by their full URL.
+- This applies to authors, entries, comments, likes, and follow-requests.
+- Examples:
+  - author `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}`
+  - entry `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/entries/{ENTRY_ID}`
+  - comment `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/commented/{COMMENT_SERIAL}`
+  - like `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/liked/{LIKE_SERIAL}`
+  - follow request `id`: `http://127.0.0.1:8000/api/follow-requests/{REQUEST_ID}/`
+
 
 **Browser:** `/follow-requests/` shows incoming requests with Approve/Deny. POST to `/follow/{AUTHOR_ID}/` and `/unfollow/{AUTHOR_ID}/` from a profile (redirects back to that profile). Login required.
 
@@ -444,9 +456,23 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 
 **To stop sharing (US-58):** Delete the RemoteNode entry or uncheck `is_active`.
 
+- Current implementation does not expose a dedicated REST endpoint for node removal; this is managed via Django admin (`/admin/nodes/remotenode/`).
+- Effect of removal for US-58: outbound fan-out resolves destination nodes from active `RemoteNode` records, so deleting a node stops future outbound sharing to that node.
+
 **To disable a connection (US-61):** Uncheck `is_active` on the RemoteNode.
 
-**Inbound authentication:** For a remote node to POST to your inbox, the remote node admin needs a Django User account on your node. Create one in Django admin -> Users. Share those credentials with the other team. All inbox POSTs require HTTP Basic Auth against a Django User.
+- Current implementation for US-61 is enforced in outbound node resolution:
+  - only `RemoteNode` rows with `is_active=True` are eligible for fan-out.
+  - toggling `is_active=False` disables sharing to that node without deleting the record.
+
+**Inbound authentication (US-59):** Inbox POST requests are accepted only when HTTP Basic Auth credentials match an **active** `RemoteNode` (`outbound_username` + `outbound_password`). Invalid credentials are rejected with `401`.
+
+### Node-to-node HTTP Basic Auth (US-60)
+
+- Node-to-node requests use HTTP Basic Auth with the username and password stored on each `RemoteNode`.
+- Outbound `GET` requests to remote node resources use the saved Basic Auth credentials.
+- Outbound `POST` requests to remote inboxes also use the same Basic Auth credentials.
+- The implementation uses the standard `Authorization: Basic ...` flow and does not require bearer tokens or token exchange.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
 
@@ -528,6 +554,23 @@ When a local author creates, edits, or deletes an entry, the node automatically 
 - **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
 
 Fan-out is triggered automatically after both API and browser entry operations.
+
+US-58 behavior detail:
+
+- If a `RemoteNode` record is removed, that node is no longer eligible in outbound node resolution.
+- Existing local content remains; the change affects future share attempts.
+
+US-59 behavior detail:
+
+- Inbox endpoints reject node-to-node requests when credentials do not match an active `RemoteNode`.
+- A regular local Django user that is not configured as a `RemoteNode` cannot authenticate node-to-node inbox requests.
+
+US-61 behavior detail:
+
+- Disabling a node (`is_active=False`) immediately removes it from outbound fan-out selection.
+- Re-enabling (`is_active=True`) allows the same node record to be selected again for future fan-out.
+
+US-61 verification: `python manage.py test nodes.tests.UserStory61DisableNodeTests -v 2`
 
 ### Follow Remote Author (US-40)
 

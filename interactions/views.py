@@ -1,4 +1,5 @@
 import json
+import os
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
@@ -14,6 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from authors.models import Author, get_or_create_remote_author
 from entries.models import Entry
 from follows.models import FollowRequest, are_friends
+from nodes.services import authenticate_remote_node
 
 from .models import Comment, Like
 
@@ -92,12 +94,22 @@ def _author_payload(request, author):
         profile_image = request.build_absolute_uri(
             reverse("author-profile-image", args=[author.id])
         )
+    # Keep ID stable from stored FQID; host/web can still reflect runtime host
+    # for local authors if needed.
+    if author.user_id:
+        author_id = author.fqid
+        author_host = _api_base(request)
+        author_web = f"{_web_base(request)}/authors/{author.id}"
+    else:
+        author_id = author.fqid
+        author_host = author.host
+        author_web = author.page
     return {
         "type": "author",
-        "id": author.fqid,
-        "host": _api_base(request),
+        "id": author_id,
+        "host": author_host,
         "displayName": author.display_name,
-        "web": author.page,
+        "web": author_web,
         "github": author.github or "",
         "profileImage": profile_image,
     }
@@ -124,9 +136,21 @@ def _basic_auth_user(request):
     if ":" not in decoded:
         return None
     username, password = decoded.split(":", 1)
+    username = username.strip()
+    password = password.strip()
     if not username:
         return None
-    return authenticate(request, username=username, password=password)
+    # Optional compatibility mode:
+    # allow standard Django user credentials for inbound node auth when enabled.
+    allow_user_fallback = os.getenv("INBOX_ALLOW_DJANGO_USER_AUTH", "0") == "1"
+    if allow_user_fallback:
+        auth_user = authenticate(request, username=username, password=password)
+        if auth_user is not None and getattr(auth_user, "is_active", False):
+            return auth_user
+
+    # US-59 default: only credentials registered as active remote node
+    # credentials may access inbox endpoints.
+    return authenticate_remote_node(username, password)
 
 
 def _serialize_comment(comment_obj):
@@ -544,11 +568,34 @@ def inbox(request, author_serial):
         if not remote_actor:
             return JsonResponse({"detail": "Could not resolve actor."}, status=400)
 
-        FollowRequest.objects.get_or_create(
+        # Use update_or_create so that a re-sent follow (e.g. after deny, or
+        # from a fresh deployment) resets the status to PENDING rather than
+        # silently returning the stale row.
+        FollowRequest.objects.update_or_create(
             actor=remote_actor,
             object=local_author,
             defaults={"status": FollowRequest.STATUS_PENDING},
         )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("unfollow", "Unfollow"):
+        actor_data = payload.get("actor")
+        object_data = payload.get("object")
+        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+            return JsonResponse({"detail": "Invalid unfollow payload."}, status=400)
+
+        local_author = Author.objects.filter(id=author_serial).first()
+        if not local_author:
+            return JsonResponse({"detail": "Author not found."}, status=404)
+
+        remote_actor = get_or_create_remote_author(actor_data)
+        if not remote_actor:
+            return JsonResponse({"detail": "Could not resolve actor."}, status=400)
+
+        FollowRequest.objects.filter(
+            actor=remote_actor,
+            object=local_author,
+        ).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
     return JsonResponse({"detail": "Invalid type."}, status=400)

@@ -279,6 +279,14 @@ class FollowRequestsApiTests(TestCase):
             data["follow_requests"][0]["actor"]["displayName"],
             "Request_actor",
         )
+        self.assertEqual(
+            data["follow_requests"][0]["id"],
+            f"http://testserver{reverse('api-follow-request-detail', args=[self.fr.id])}",
+        )
+        self.assertEqual(
+            data["follow_requests"][0]["actor"]["id"],
+            self.other.fqid,
+        )
         self.assertEqual(data["follow_requests"][0]["status"], "PENDING")
 
     def test_put_follow_request_approve_200(self):
@@ -289,6 +297,13 @@ class FollowRequestsApiTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(
+            data["id"],
+            f"http://testserver{reverse('api-follow-request-detail', args=[self.fr.id])}",
+        )
+        self.assertEqual(data["actor"]["id"], self.other.fqid)
+        self.assertEqual(data["object"]["id"], self.me.fqid)
         self.fr.refresh_from_db()
         self.assertEqual(self.fr.status, FollowRequest.STATUS_APPROVED)
 

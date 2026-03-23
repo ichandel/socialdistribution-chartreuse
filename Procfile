@@ -1,2 +1,1 @@
-
-web: gunicorn socialdistribution.wsgi --log-file -
+web: gunicorn socialdistribution.wsgi:application --log-file -

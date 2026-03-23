@@ -4,7 +4,7 @@ from mimetypes import guess_type
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.utils import OperationalError
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -47,19 +47,11 @@ def _entry_image_url(request, entry):
 
 
 def _entry_image_response(entry):
-    if entry.image_data:
-        if entry.content_type in {"image/png", "image/jpeg"}:
-            content_type = entry.content_type
-        else:
-            content_type = guess_type(entry.image_name or "")[0] or "application/octet-stream"
-        return HttpResponse(entry.image_data, content_type=content_type)
-
-    # Backward-compatible fallback for any records that still use file storage.
     if entry.content_type in {"image/png", "image/jpeg"}:
         content_type = entry.content_type
     else:
-        content_type = guess_type(entry.image.name)[0] or "application/octet-stream"
-    return FileResponse(entry.image.open("rb"), content_type=content_type)
+        content_type = guess_type(entry.image_name or "")[0] or "application/octet-stream"
+    return HttpResponse(entry.image_data, content_type=content_type)
 
 
 @login_required

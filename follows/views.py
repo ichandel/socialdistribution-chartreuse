@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from authors.models import Author
 from authors.views import _author_to_json
@@ -16,6 +17,13 @@ def _current_author(request):
     if not request.user.is_authenticated:
         return None
     return Author.objects.filter(user=request.user).first()
+
+
+def _follow_request_fqid(request, follow_request):
+    """Return the full API URL for a follow request."""
+    return request.build_absolute_uri(
+        reverse("api-follow-request-detail", args=[follow_request.id])
+    )
 
 
 def _parse_pagination(request):
@@ -123,6 +131,9 @@ def follow_action(request, author_id):
         if fr is None:
             return JsonResponse({"error": "Not following this author"}, status=404)
         fr.delete()
+        if author.user_id is None:
+            from nodes.outbound import fan_out_unfollow
+            fan_out_unfollow(current, author)
         return HttpResponse(status=204)
 
     return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -141,7 +152,7 @@ def follow_requests_list(request):
     ).select_related("actor").order_by("-created_at")
     items = [
         {
-            "id": str(fr.id),
+            "id": _follow_request_fqid(request, fr),
             "actor": _author_to_json(request, fr.actor),
             "status": fr.status,
             "created_at": fr.created_at.isoformat(),
@@ -174,7 +185,7 @@ def follow_request_detail(request, request_id):
     fr.status = status_val
     fr.save(update_fields=["status", "updated_at"])
     return JsonResponse({
-        "id": str(fr.id),
+        "id": _follow_request_fqid(request, fr),
         "actor": _author_to_json(request, fr.actor),
         "object": _author_to_json(request, fr.object),
         "status": fr.status,
@@ -211,11 +222,14 @@ def follow_web_delete(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     current = _current_author(request)
     if current is not None:
-        FollowRequest.objects.filter(
+        deleted, _ = FollowRequest.objects.filter(
             actor=current,
             object=author,
             status=FollowRequest.STATUS_APPROVED,
         ).delete()
+        if deleted and author.user_id is None:
+            from nodes.outbound import fan_out_unfollow
+            fan_out_unfollow(current, author)
     return redirect("author-profile-page", author_id=author_id)
 
 

@@ -33,10 +33,23 @@ DEBUG = os.getenv("DJANGO_DEBUG", "1") == "1"
 allowed_hosts = os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
 ALLOWED_HOSTS = [host.strip() for host in allowed_hosts.split(",") if host.strip()]
 
+_csrf_origins = os.getenv("CSRF_TRUSTED_ORIGINS", "")
+if _csrf_origins:
+    CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(",") if o.strip()]
+
 # Security defaults for same-origin UI/API communication (US-66).
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
+
+# On Heroku, all traffic arrives via the router as HTTP internally.
+# This header tells Django the original request was HTTPS so that
+# request.build_absolute_uri() generates correct https:// URLs.
+if os.getenv("DYNO"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Keep browser calls pinned to this node's own server.
 CONTENT_SECURITY_POLICY = (

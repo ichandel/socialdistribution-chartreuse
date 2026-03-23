@@ -169,6 +169,39 @@ python manage.py test
   - UI and API responses include anti-XSS/security headers (`nosniff`, `DENY` frame policy, same-origin referrer policy)
   - browser fetches in entry detail use same-origin relative `/api/...` paths
 
+- **US-58 (remove nodes and stop sharing):**
+  - node fan-out tests verify sharing is attempted when a matching remote node exists
+  - removing that remote node record stops outbound sharing for future fan-out attempts
+  - tests: `nodes.tests.UserStory58RemoveNodeTests`
+
+- **US-59 (reject invalid node credentials):**
+  - inbox accepts only credentials that match an active `RemoteNode`
+  - wrong password or non-node local user credentials are rejected with `401`
+  - tests: `interactions.tests.InteractionApiTests` inbox auth cases
+
+- **US-61 (disable node-to-node interfaces):**
+  - when `RemoteNode.is_active=False`, fan-out does not send to that node
+  - re-enabling (`is_active=True`) restores fan-out delivery to that node
+  - tests: `nodes.tests.UserStory61DisableNodeTests`
+
+- **US-60 (node-to-node HTTP Basic Auth):**
+  - outbound inbox POSTs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
+  - outbound remote resource GETs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
+  - inbound inbox auth is parsed from `Authorization: Basic ...` and matched against active `RemoteNode` credentials
+  - related tests are in:
+    - `nodes.tests.UserStory60BasicAuthTests`
+    - `interactions.tests.InteractionApiTests` inbox auth cases
+
+- **US-67 (API objects use full URL identifiers):**
+  - author payloads return full FQIDs
+  - entry create responses return full entry IDs and nested author FQIDs
+  - comment and like create responses return full URL IDs and full URL object references
+  - follow-request list/detail responses return full URL IDs
+  - tests that pertain to this US are incorporated in tests under:
+    - `entries.tests.EntryApiTests`
+    - `interactions.tests.InteractionApiTests`
+    - `follows.tests.FollowRequestsApiTests`
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -236,4 +269,50 @@ US-66 validation checks:
 ```bash
 python manage.py test authors.tests.UiSameOriginSecurityTests
 ```
+
+US-58 validation checks:
+
+```bash
+python manage.py test nodes.tests.UserStory58RemoveNodeTests -v 2
+```
+
+US-59 validation checks:
+
+```bash
+python manage.py test interactions.tests.InteractionApiTests.test_inbox_rejects_invalid_node_credentials interactions.tests.InteractionApiTests.test_inbox_rejects_non_registered_node_user -v 2
+```
+
+US-58 manual verification:
+
+```bash
+# 1) start app and login as admin at /admin/
+python manage.py runserver
+
+# 2) add a RemoteNode in admin:
+#    /admin/nodes/remotenode/add/
+#    set display_name, api_base_url, outbound_username, outbound_password, is_active=True
+
+# 3) trigger fan-out by creating/updating a PUBLIC entry (UI or API)
+
+# 4) remove that RemoteNode in admin
+#    /admin/nodes/remotenode/
+
+# 5) trigger fan-out again by creating/updating a PUBLIC entry
+#    expected: the removed node is no longer selected for outbound sharing
+```
+
+US-61 validation checks:
+
+```bash
+python manage.py test nodes.tests.UserStory61DisableNodeTests -v 2
+```
+
+US-61 manual verification:
+
+```bash
+python manage.py runserver
+```
+
+In admin (`/admin/nodes/remotenode/`): set a node active, trigger fan-out; set it inactive, trigger fan-out; re-enable and trigger again.  
+Expected: inactive nodes are skipped; re-enabled nodes are used again.
 
