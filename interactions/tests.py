@@ -9,6 +9,7 @@ from django.test import TestCase
 from authors.models import Author
 from entries.models import Entry
 from follows.models import FollowRequest
+from nodes.models import RemoteNode
 
 from .models import Comment, Like
 
@@ -126,6 +127,13 @@ class InteractionApiTests(TestCase):
         )
         self.entry_fqid = (
             f"http://testserver/api/authors/{self.entry_author.id}/entries/{self.entry.id}"
+        )
+        self.remote_node = RemoteNode.objects.create(
+            display_name="Node A",
+            api_base_url="https://node-a.example.com/api/",
+            outbound_username="commenter",
+            outbound_password="StrongPass123!",
+            is_active=True,
         )
 
     def _login_comment_author(self):
@@ -281,6 +289,58 @@ class InteractionApiTests(TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Comment.objects.filter(id=inbox_comment_id).exists())
 
+    def test_inbox_rejects_invalid_node_credentials(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        payload = {
+            "type": "comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "remote inbox comment",
+            "contentType": "text/plain",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}/commented/bad-auth-1",
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "wrong-pass"),
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_inbox_rejects_non_registered_node_user(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        payload = {
+            "type": "comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "remote inbox comment",
+            "contentType": "text/plain",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}/commented/not-node-1",
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("entryowner", "StrongPass123!"),
+        )
+        self.assertEqual(response.status_code, 401)
+
     def test_comment_requires_authentication(self):
         response = self._post_comment("no auth")
 
@@ -340,7 +400,7 @@ class InteractionApiTests(TestCase):
         self._login_comment_author()
         self._post_like(self.author.id, self.entry.id)
 
-        response = self.client.get(self._entry_likes_url(self.author.id, self.entry.id))
+        response = self.client.get(self._entry_likes_url(self.entry_author.id, self.entry.id))
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self._assert_collection_shape(data)

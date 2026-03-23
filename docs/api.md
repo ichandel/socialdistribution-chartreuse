@@ -453,7 +453,7 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
   - only `RemoteNode` rows with `is_active=True` are eligible for fan-out.
   - toggling `is_active=False` disables sharing to that node without deleting the record.
 
-**Inbound authentication:** For a remote node to POST to your inbox, the remote node admin needs a Django User account on your node. Create one in Django admin -> Users. Share those credentials with the other team. All inbox POSTs require HTTP Basic Auth against a Django User.
+**Inbound authentication (US-59):** Inbox POST requests are accepted only when HTTP Basic Auth credentials match an **active** `RemoteNode` (`outbound_username` + `outbound_password`). Invalid credentials are rejected with `401`.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
 
@@ -540,6 +540,11 @@ US-58 behavior detail:
 
 - If a `RemoteNode` record is removed, that node is no longer eligible in outbound node resolution.
 - Existing local content remains; the change affects future share attempts.
+
+US-59 behavior detail:
+
+- Inbox endpoints reject node-to-node requests when credentials do not match an active `RemoteNode`.
+- A regular local Django user that is not configured as a `RemoteNode` cannot authenticate node-to-node inbox requests.
 
 US-61 behavior detail:
 

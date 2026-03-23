@@ -174,6 +174,11 @@ python manage.py test
   - removing that remote node record stops outbound sharing for future fan-out attempts
   - tests: `nodes.tests.UserStory58RemoveNodeTests`
 
+- **US-59 (reject invalid node credentials):**
+  - inbox accepts only credentials that match an active `RemoteNode`
+  - wrong password or non-node local user credentials are rejected with `401`
+  - tests: `interactions.tests.InteractionApiTests` inbox auth cases
+
 - **US-61 (disable node-to-node interfaces):**
   - when `RemoteNode.is_active=False`, fan-out does not send to that node
   - re-enabling (`is_active=True`) restores fan-out delivery to that node
@@ -251,6 +256,12 @@ US-58 validation checks:
 
 ```bash
 python manage.py test nodes.tests.UserStory58RemoveNodeTests -v 2
+```
+
+US-59 validation checks:
+
+```bash
+python manage.py test interactions.tests.InteractionApiTests.test_inbox_rejects_invalid_node_credentials interactions.tests.InteractionApiTests.test_inbox_rejects_non_registered_node_user -v 2
 ```
 
 US-58 manual verification:

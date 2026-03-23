@@ -3,7 +3,6 @@ import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
-from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -14,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from authors.models import Author, get_or_create_remote_author
 from entries.models import Entry
 from follows.models import FollowRequest, are_friends
+from nodes.services import authenticate_remote_node
 
 from .models import Comment, Like
 
@@ -126,7 +126,7 @@ def _basic_auth_user(request):
     username, password = decoded.split(":", 1)
     if not username:
         return None
-    return authenticate(request, username=username, password=password)
+    return authenticate_remote_node(username, password)
 
 
 def _serialize_comment(comment_obj):
