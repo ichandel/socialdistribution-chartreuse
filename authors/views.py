@@ -81,7 +81,11 @@ def author_detail(request, author_id):
 # The following profile context logic from Anysphere, Cursor, "Add template context for author profile: can_follow, can_unfollow, request_pending, is_friend using FollowRequest and are_friends when viewer is logged in and not viewing own profile", 2026-02-21.
 def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
-    can_edit = request.user.is_authenticated and author.user_id == request.user.id
+    can_edit = (
+        request.user.is_authenticated
+        and author.user_id is not None
+        and author.user_id == request.user.id
+    )
     current_author = None
     if request.user.is_authenticated:
         current_author = Author.objects.filter(user=request.user).first()

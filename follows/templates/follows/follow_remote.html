@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Follow Remote Author | SocialDistribution{% endblock %}
+
+{% block content %}
+    <section class="card">
+        <h2 class="page-title">Follow a remote author</h2>
+        <p class="muted">
+            Enter the full API URL of the author you want to follow,
+            e.g. <code>https://other-node.herokuapp.com/api/authors/&lt;uuid&gt;</code>
+        </p>
+        <p class="muted">
+            This site will mark the follow as approved <strong>for you here</strong> right away.
+            The <strong>other</strong> node only shows a pending request after it receives an inbox
+            POST (HTTP Basic Auth). If nothing appears there, check the yellow message after you submit
+            and the terminal where this server runs (<code>Inbox POST …</code> lines).
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <p>
+                <label for="remote_url">Remote author URL</label>
+                <input type="url" name="remote_url" id="remote_url"
+                       placeholder="https://node/api/authors/..." required>
+            </p>
+            <button type="submit">Follow</button>
+        </form>
+    </section>
+{% endblock %}

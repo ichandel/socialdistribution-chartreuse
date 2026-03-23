@@ -85,6 +85,8 @@ def entry_create(request):
             elif entry.content_type not in {"image/png", "image/jpeg"}:
                 entry.clear_image()
             entry.save()
+            from nodes.outbound import fan_out_entry
+            fan_out_entry(entry)
             return redirect("entry-list")
     else:
         form = EntryForm()
@@ -121,6 +123,8 @@ def entry_edit(request, entry_id):
                 updated.set_image_from_upload(uploaded_image)
             updated.author = author
             updated.save()
+            from nodes.outbound import fan_out_entry
+            fan_out_entry(updated)
             return redirect("entry-list")
     else:
         form = EntryForm(instance=entry)
@@ -146,6 +150,8 @@ def entry_delete(request, entry_id):
         for attempt in range(3):
             try:
                 entry.save()
+                from nodes.outbound import fan_out_delete
+                fan_out_delete(entry)
                 break
             except OperationalError as exc:
                 if "database is locked" not in str(exc).lower():
