@@ -467,6 +467,13 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 
 **Inbound authentication (US-59):** Inbox POST requests are accepted only when HTTP Basic Auth credentials match an **active** `RemoteNode` (`outbound_username` + `outbound_password`). Invalid credentials are rejected with `401`.
 
+### Node-to-node HTTP Basic Auth (US-60)
+
+- Node-to-node requests use HTTP Basic Auth with the username and password stored on each `RemoteNode`.
+- Outbound `GET` requests to remote node resources use the saved Basic Auth credentials.
+- Outbound `POST` requests to remote inboxes also use the same Basic Auth credentials.
+- The implementation uses the standard `Authorization: Basic ...` flow and does not require bearer tokens or token exchange.
+
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
 
 **URL:** `POST /api/authors/{AUTHOR_SERIAL}/inbox`  
