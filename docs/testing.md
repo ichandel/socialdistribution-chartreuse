@@ -174,6 +174,11 @@ python manage.py test
   - removing that remote node record stops outbound sharing for future fan-out attempts
   - tests: `nodes.tests.UserStory58RemoveNodeTests`
 
+- **US-61 (disable node-to-node interfaces):**
+  - when `RemoteNode.is_active=False`, fan-out does not send to that node
+  - re-enabling (`is_active=True`) restores fan-out delivery to that node
+  - tests: `nodes.tests.UserStory61DisableNodeTests`
+
 ## Manual test commands (US-62)
 
 From repository root:
@@ -266,4 +271,19 @@ python manage.py runserver
 # 5) trigger fan-out again by creating/updating a PUBLIC entry
 #    expected: the removed node is no longer selected for outbound sharing
 ```
+
+US-61 validation checks:
+
+```bash
+python manage.py test nodes.tests.UserStory61DisableNodeTests -v 2
+```
+
+US-61 manual verification:
+
+```bash
+python manage.py runserver
+```
+
+In admin (`/admin/nodes/remotenode/`): set a node active, trigger fan-out; set it inactive, trigger fan-out; re-enable and trigger again.  
+Expected: inactive nodes are skipped; re-enabled nodes are used again.
 

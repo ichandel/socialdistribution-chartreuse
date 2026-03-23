@@ -78,3 +78,64 @@ class UserStory58RemoveNodeTests(TestCase):
             fan_out_entry(self.entry)
 
         mocked_post.assert_not_called()
+
+
+class UserStory61DisableNodeTests(TestCase):
+    """US-61: disabling a node stops node-to-node sharing for that connection."""
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.local_user = user_model.objects.create_user(
+            username="us61_local",
+            password="StrongPass123!",
+        )
+        self.local_author = Author.objects.get(user=self.local_user)
+        self.local_author.host = "http://127.0.0.1:8000/"
+        self.local_author.save()
+
+        self.remote_author = Author.objects.create(
+            user=None,
+            fqid="https://node-c.example.com/api/authors/333",
+            host="https://node-c.example.com/",
+            display_name="Remote Author 61",
+            page="https://node-c.example.com/authors/333",
+        )
+        FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.local_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        self.entry = Entry.objects.create(
+            author=self.local_author,
+            title="US61 entry",
+            content="hello",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        self.node = RemoteNode.objects.create(
+            display_name="Node C",
+            api_base_url="https://node-c.example.com/api/",
+            outbound_username="node-c-user",
+            outbound_password="node-c-pass",
+            is_active=True,
+        )
+
+    def test_disabled_node_is_not_used_for_fan_out(self):
+        self.node.is_active = False
+        self.node.save(update_fields=["is_active"])
+
+        with patch("nodes.outbound.post_to_inbox") as mocked_post:
+            fan_out_entry(self.entry)
+
+        mocked_post.assert_not_called()
+
+    def test_reenabled_node_is_used_again_for_fan_out(self):
+        self.node.is_active = False
+        self.node.save(update_fields=["is_active"])
+        self.node.is_active = True
+        self.node.save(update_fields=["is_active"])
+
+        with patch("nodes.outbound.post_to_inbox") as mocked_post:
+            fan_out_entry(self.entry)
+
+        mocked_post.assert_called_once()

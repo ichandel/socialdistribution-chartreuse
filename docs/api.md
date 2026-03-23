@@ -449,6 +449,10 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 
 **To disable a connection (US-61):** Uncheck `is_active` on the RemoteNode.
 
+- Current implementation for US-61 is enforced in outbound node resolution:
+  - only `RemoteNode` rows with `is_active=True` are eligible for fan-out.
+  - toggling `is_active=False` disables sharing to that node without deleting the record.
+
 **Inbound authentication:** For a remote node to POST to your inbox, the remote node admin needs a Django User account on your node. Create one in Django admin -> Users. Share those credentials with the other team. All inbox POSTs require HTTP Basic Auth against a Django User.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
@@ -536,6 +540,13 @@ US-58 behavior detail:
 
 - If a `RemoteNode` record is removed, that node is no longer eligible in outbound node resolution.
 - Existing local content remains; the change affects future share attempts.
+
+US-61 behavior detail:
+
+- Disabling a node (`is_active=False`) immediately removes it from outbound fan-out selection.
+- Re-enabling (`is_active=True`) allows the same node record to be selected again for future fan-out.
+
+US-61 verification: `python manage.py test nodes.tests.UserStory61DisableNodeTests -v 2`
 
 ### Follow Remote Author (US-40)
 
