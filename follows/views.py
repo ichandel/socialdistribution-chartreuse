@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from authors.models import Author
 from authors.views import _author_to_json
@@ -16,6 +17,13 @@ def _current_author(request):
     if not request.user.is_authenticated:
         return None
     return Author.objects.filter(user=request.user).first()
+
+
+def _follow_request_fqid(request, follow_request):
+    """Return the full API URL for a follow request."""
+    return request.build_absolute_uri(
+        reverse("api-follow-request-detail", args=[follow_request.id])
+    )
 
 
 def _parse_pagination(request):
@@ -141,7 +149,7 @@ def follow_requests_list(request):
     ).select_related("actor").order_by("-created_at")
     items = [
         {
-            "id": str(fr.id),
+            "id": _follow_request_fqid(request, fr),
             "actor": _author_to_json(request, fr.actor),
             "status": fr.status,
             "created_at": fr.created_at.isoformat(),
@@ -174,7 +182,7 @@ def follow_request_detail(request, request_id):
     fr.status = status_val
     fr.save(update_fields=["status", "updated_at"])
     return JsonResponse({
-        "id": str(fr.id),
+        "id": _follow_request_fqid(request, fr),
         "actor": _author_to_json(request, fr.actor),
         "object": _author_to_json(request, fr.object),
         "status": fr.status,

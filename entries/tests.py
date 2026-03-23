@@ -879,6 +879,8 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 201)
         payload = response.json()
         self.assertEqual(payload["type"], "entry")
+        self.assertTrue(payload["id"].startswith("http://127.0.0.1:8000/api/authors/"))
+        self.assertEqual(payload["author"]["id"], self.owner.fqid)
         self.assertEqual(payload["title"], "API post")
         self.assertEqual(payload["contentType"], "text/plain")
         self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())

@@ -8,6 +8,7 @@ from entries.models import Entry
 from follows.models import FollowRequest
 
 from .models import RemoteNode
+from .http import get_remote_resource, post_to_inbox
 from .outbound import fan_out_entry
 
 
@@ -171,3 +172,59 @@ class UserStory55AdminNodeTests(TestCase):
             outbound_password="password"
         )
         self.assertEqual(str(node), "Node X (https://nodex.example.com/api/)")
+
+
+class UserStory60BasicAuthTests(TestCase):
+    """US-60: node-to-node connections use HTTP Basic Auth instead of tokens."""
+    # I, Ishaan Chandel, used ChatGPT 5.4 to help with test coverage and comprehensiveness.
+    # "Am I missing any edge cases here? *test-code*" March 23, 2026, https://chatgpt.com/
+
+    def setUp(self):
+        self.node = RemoteNode.objects.create(
+            display_name="Node Basic Auth",
+            api_base_url="https://basic-auth-node.example.com/api/",
+            outbound_username="basic-user",
+            outbound_password="basic-pass",
+            is_active=True,
+        )
+
+    @patch("nodes.http.requests.post")
+    def test_post_to_inbox_uses_http_basic_auth_credentials(self, mocked_post):
+        mocked_post.return_value.status_code = 200
+        mocked_post.return_value.text = ""
+
+        payload = {"type": "follow", "summary": "Hello"}
+        author_fqid = "https://basic-auth-node.example.com/api/authors/123"
+
+        response = post_to_inbox(self.node, author_fqid, payload)
+
+        self.assertEqual(response.status_code, 200)
+        mocked_post.assert_called_once_with(
+            "https://basic-auth-node.example.com/api/authors/123/inbox",
+            json=payload,
+            auth=("basic-user", "basic-pass"),
+            timeout=10,
+        )
+
+    @patch("nodes.http.requests.get")
+    def test_get_remote_resource_uses_http_basic_auth_credentials(self, mocked_get):
+        mocked_get.return_value.status_code = 200
+        mocked_get.return_value.json.return_value = {
+            "type": "author",
+            "id": "https://basic-auth-node.example.com/api/authors/123",
+        }
+
+        payload = get_remote_resource(
+            self.node,
+            "https://basic-auth-node.example.com/api/authors/123",
+        )
+
+        self.assertEqual(
+            payload["id"],
+            "https://basic-auth-node.example.com/api/authors/123",
+        )
+        mocked_get.assert_called_once_with(
+            "https://basic-auth-node.example.com/api/authors/123",
+            auth=("basic-user", "basic-pass"),
+            timeout=10,
+        )

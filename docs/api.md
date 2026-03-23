@@ -306,7 +306,7 @@ Example response:
   "type": "follow-requests",
   "follow_requests": [
     {
-      "id": "uuid",
+      "id": "http://127.0.0.1:8000/api/follow-requests/7c66f20f-78d6-4ce2-b27b-3572b9b44db3/",
       "actor": { "type": "author", "id": "...", "displayName": "...", ... },
       "status": "PENDING",
       "created_at": "2025-01-01T12:00:00Z"
@@ -316,6 +316,18 @@ Example response:
 ```
 
 **PUT** `/api/follow-requests/{REQUEST_ID}/` — approve or deny. Body: `{"status": "APPROVED"}` or `"DENIED"`. Only the person being followed can update. 200 returns updated request; 400 bad status, 403 not yours, 404, 405.
+
+### Full URL object identifiers (US-67)
+
+- API objects are identified by their full URL.
+- This applies to authors, entries, comments, likes, and follow-requests.
+- Examples:
+  - author `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}`
+  - entry `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/entries/{ENTRY_ID}`
+  - comment `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/commented/{COMMENT_SERIAL}`
+  - like `id`: `http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/liked/{LIKE_SERIAL}`
+  - follow request `id`: `http://127.0.0.1:8000/api/follow-requests/{REQUEST_ID}/`
+
 
 **Browser:** `/follow-requests/` shows incoming requests with Approve/Deny. POST to `/follow/{AUTHOR_ID}/` and `/unfollow/{AUTHOR_ID}/` from a profile (redirects back to that profile). Login required.
 
@@ -454,6 +466,13 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
   - toggling `is_active=False` disables sharing to that node without deleting the record.
 
 **Inbound authentication (US-59):** Inbox POST requests are accepted only when HTTP Basic Auth credentials match an **active** `RemoteNode` (`outbound_username` + `outbound_password`). Invalid credentials are rejected with `401`.
+
+### Node-to-node HTTP Basic Auth (US-60)
+
+- Node-to-node requests use HTTP Basic Auth with the username and password stored on each `RemoteNode`.
+- Outbound `GET` requests to remote node resources use the saved Basic Auth credentials.
+- Outbound `POST` requests to remote inboxes also use the same Basic Auth credentials.
+- The implementation uses the standard `Authorization: Basic ...` flow and does not require bearer tokens or token exchange.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
 

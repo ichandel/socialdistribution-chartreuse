@@ -184,6 +184,24 @@ python manage.py test
   - re-enabling (`is_active=True`) restores fan-out delivery to that node
   - tests: `nodes.tests.UserStory61DisableNodeTests`
 
+- **US-60 (node-to-node HTTP Basic Auth):**
+  - outbound inbox POSTs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
+  - outbound remote resource GETs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
+  - inbound inbox auth is parsed from `Authorization: Basic ...` and matched against active `RemoteNode` credentials
+  - related tests are in:
+    - `nodes.tests.UserStory60BasicAuthTests`
+    - `interactions.tests.InteractionApiTests` inbox auth cases
+
+- **US-67 (API objects use full URL identifiers):**
+  - author payloads return full FQIDs
+  - entry create responses return full entry IDs and nested author FQIDs
+  - comment and like create responses return full URL IDs and full URL object references
+  - follow-request list/detail responses return full URL IDs
+  - tests that pertain to this US are incorporated in tests under:
+    - `entries.tests.EntryApiTests`
+    - `interactions.tests.InteractionApiTests`
+    - `follows.tests.FollowRequestsApiTests`
+
 ## Manual test commands (US-62)
 
 From repository root:
