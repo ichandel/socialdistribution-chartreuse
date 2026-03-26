@@ -13,6 +13,5 @@ def create_author_for_new_user(sender, instance, created, **kwargs):
         user=instance,
         defaults={
             "display_name": instance.username,
-            "host": "http://127.0.0.1:8000/",
         },
     )
