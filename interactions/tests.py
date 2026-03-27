@@ -131,6 +131,7 @@ class InteractionApiTests(TestCase):
         self.remote_node = RemoteNode.objects.create(
             display_name="Node A",
             api_base_url="https://node-a.example.com/api/",
+            username="node",
             password="StrongPass123!",
             is_active=True,
         )
@@ -314,6 +315,62 @@ class InteractionApiTests(TestCase):
             HTTP_AUTHORIZATION=self._basic_auth_header("node", "wrong-pass"),
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_inbox_rejects_wrong_username(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        payload = {
+            "type": "comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "wrong user",
+            "contentType": "text/plain",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}/commented/wrong-user-1",
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("not-node", "StrongPass123!"),
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_inbox_receives_comment_type_capital_c(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        inbox_comment_id = (
+            f"http://testserver/api/authors/{self.entry_author.id}/commented/capital-c-1"
+        )
+        payload = {
+            "type": "Comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "capital C type",
+            "contentType": "text/plain",
+            "id": inbox_comment_id,
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Comment.objects.filter(id=inbox_comment_id).exists())
 
     def test_inbox_rejects_non_registered_node_user(self):
         inbox_url = f"/api/authors/{self.author.id}/inbox"

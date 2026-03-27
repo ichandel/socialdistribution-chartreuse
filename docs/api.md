@@ -451,7 +451,7 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 **To add a remote node:**
 
 1. Go to Django admin -> Remote nodes -> Add
-2. Enter the remote node's display name, API base URL (e.g. `https://teammate.herokuapp.com/api/`), and the **shared password** both nodes agreed on (same value on each side's `RemoteNode` row for the other node).
+2. Enter the remote node's display name, API base URL (e.g. `https://teammate.herokuapp.com/api/`), plus the **username** and **password** both nodes agreed on (same pair on each side's `RemoteNode` row for the other node).
 3. Check `is_active` to enable sharing (default on).
 
 **To stop sharing (US-58):** Delete the RemoteNode entry or uncheck `is_active`.
@@ -465,12 +465,12 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
   - only `RemoteNode` rows with `is_active=True` are eligible for fan-out.
   - toggling `is_active=False` disables sharing to that node without deleting the record.
 
-**Inbound authentication (US-59):** Inbox POST requests are accepted only when the HTTP Basic Auth **password** matches the `password` field on an **active** `RemoteNode`. The Basic Auth username is ignored for matching (outbound requests use username `node` and this shared password). Invalid credentials are rejected with `401`.
+**Inbound authentication (US-59):** Inbox POST requests are accepted only when the HTTP Basic Auth **username** and **password** match `RemoteNode.username` and `RemoteNode.password` on an **active** row. Invalid credentials are rejected with `401`.
 
 ### Node-to-node HTTP Basic Auth (US-60)
 
-- Each node pair agrees on one shared secret stored as `RemoteNode.password` on both sides (each side's row points at the other's `api_base_url`).
-- Outbound `GET` and `POST` use HTTP Basic Auth with username `node` and the shared password from that `RemoteNode` row.
+- Each node pair agrees on a **username** and **password** stored on both sides on the `RemoteNode` row that points at the other's `api_base_url`.
+- Outbound `GET` and `POST` use HTTP Basic Auth with that row's `username` and `password`.
 - The implementation uses the standard `Authorization: Basic ...` flow and does not require bearer tokens or token exchange.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
@@ -552,6 +552,8 @@ When a local author creates, edits, or deletes an entry, the node automatically 
 - **Deletes (US-17):** send the entry with `visibility: "DELETED"` to the same recipients.
 - **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
 
+When a local author **comments on** or **likes** a **remote** entry (or likes a comment on such an entry), the node POSTs the comment/like object to that **remote entry author's** inbox (`fan_out_comment` / `fan_out_like` in `nodes/outbound.py`), using the same `RemoteNode` credentials.
+
 Fan-out is triggered automatically after both API and browser entry operations.
 
 US-58 behavior detail:
@@ -562,7 +564,7 @@ US-58 behavior detail:
 US-59 behavior detail:
 
 - Inbox endpoints reject node-to-node requests when credentials do not match an active `RemoteNode`.
-- Credentials that do not match any active `RemoteNode.password` cannot authenticate inbox POSTs (no Django user fallback).
+- Credentials that do not match any active `RemoteNode` username/password pair cannot authenticate inbox POSTs (no Django user fallback).
 
 US-61 behavior detail:
 

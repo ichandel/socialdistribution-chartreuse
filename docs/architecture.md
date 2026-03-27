@@ -266,13 +266,14 @@ w26-socialdistribution-project-chartreuse/
 |-------|------|---------|
 | `display_name` | `CharField` | Human-friendly name for the remote node |
 | `api_base_url` | `URLField`, unique | Base API URL (e.g. `https://node2.herokuapp.com/api/`) |
-| `password` | `CharField` | Shared secret for node-to-node Basic Auth (same value on both nodes' admin rows) |
+| `username` | `CharField` | HTTP Basic Auth username for this bilateral connection (must match the partner node's row for your node) |
+| `password` | `CharField` | HTTP Basic Auth password (must match the partner node's row) |
 | `is_active` | `BooleanField` | Toggle to enable/disable sharing with this node |
 | `created_at` / `updated_at` | `DateTimeField` | Timestamps |
 
 **Key behaviors:**
 - `save()` normalizes `api_base_url` to always end with `/`.
-- Used by `nodes/outbound.py` to resolve the remote node and by `nodes/http.py` to send Basic Auth (`node`, `password`) on outbound calls.
+- Used by `nodes/outbound.py` to resolve the remote node and by `nodes/http.py` to send Basic Auth `(username, password)` on outbound calls.
 
 ---
 
@@ -388,7 +389,7 @@ w26-socialdistribution-project-chartreuse/
 
 - The `inbox` view (`interactions/views.py`) uses HTTP Basic Auth via the `_basic_auth_user()` helper.
 - The helper extracts and decodes the `Authorization: Basic <base64>` header.
-- It calls `authenticate_remote_node()` (`nodes/services.py`), which matches the Basic Auth **password** against `RemoteNode.password` where `is_active=True` (the username in the header is not used for matching). Outbound calls use username `node` and this same shared password.
+- It calls `authenticate_remote_node()` (`nodes/services.py`), which matches **both** Basic Auth `username` and `password` against `RemoteNode.username` / `RemoteNode.password` where `is_active=True`. Outbound `post_to_inbox` / `get_remote_resource` use the same pair from the matching `RemoteNode` row for that partner host.
 
 ---
 
@@ -403,11 +404,15 @@ When a local author creates, edits, or deletes an entry, the system "fans out" t
    - For `FRIENDS` visibility, further filters to only mutual follows.
    - `_build_entry_payload(entry)` constructs the JSON payload including base64-encoded image data for image entries (US-37).
    - For each recipient, `_node_for_author(recipient)` looks up the `RemoteNode` row for that host.
-   - `post_to_inbox(node, recipient.fqid, payload)` POSTs the JSON to `{recipient_fqid}/inbox` with HTTP Basic Auth username `node` and `node.password`.
+   - `post_to_inbox(node, recipient.fqid, payload)` POSTs the JSON to `{recipient_fqid}/inbox` with HTTP Basic Auth `node.username` / `node.password`.
 
 2. **`fan_out_delete(entry)`**: Same as above but sets `visibility: "DELETED"` in the payload.
 
 3. **`fan_out_unfollow(actor, remote_object)`**: Sends an `unfollow` type payload to the remote author's inbox.
+
+4. **`fan_out_comment(comment)`** / **`fan_out_like(like)`**: After a local user creates a comment or like targeting a **remote** entry (or a comment on such an entry), POSTs the comment/like object to the **remote entry owner's** inbox so their node can store it. Skipped when the entry owner is local (`Author.user` set).
+
+Interactions views also resolve **remote** inbox-copied entries by FQID suffix (`_resolve_entry`, `_entry_fqid_for_path`, `_comment_fqid_for_path`) so comments, likes, and comment-like counts use the canonical entry/comment FQIDs.
 
 ### 7.2 Inbound Communication (`interactions/views.py: inbox`)
 
@@ -415,7 +420,7 @@ The `POST /api/authors/<uuid>/inbox` endpoint accepts payloads of different type
 
 | Type | Action |
 |------|--------|
-| `comment` | Upserts a `Comment` row with `local_author=None` |
+| `comment` / `Comment` | Upserts a `Comment` row with `local_author=None` |
 | `like` / `Like` | Upserts a `Like` row with `local_author=None` |
 | `entry` / `Entry` | Upserts an `Entry` row linked to a remote proxy author; handles `visibility=DELETED` as soft-delete; decodes base64 images |
 | `follow` / `Follow` | Creates/resets a `FollowRequest` with `status=PENDING` from the remote actor to the local author |
@@ -423,7 +428,7 @@ The `POST /api/authors/<uuid>/inbox` endpoint accepts payloads of different type
 
 ### 7.3 HTTP Helpers (`nodes/http.py`)
 
-- **`post_to_inbox(remote_node, author_fqid, payload)`**: POSTs JSON to `{author_fqid}/inbox` using Basic Auth username `node` and `remote_node.password`. Retries once on connection error (handles Heroku cold-starts). 10-second timeout.
+- **`post_to_inbox(remote_node, author_fqid, payload)`**: POSTs JSON to `{author_fqid}/inbox` using Basic Auth `remote_node.username` and `remote_node.password`. Retries once on connection error (handles Heroku cold-starts). 10-second timeout.
 - **`get_remote_resource(remote_node, url)`**: GETs a JSON resource from a remote node with the node's credentials. Used by `follow_remote` to fetch a remote author's profile.
 
 ---
@@ -602,7 +607,7 @@ public_entries = Entry.objects.filter(
   - `object=entry.author` (followers of this author)
   - `status=APPROVED`
   - `actor__user__isnull=True` (remote authors only — local authors don't need inbox delivery)
-- For each remote recipient, the system looks up the corresponding `RemoteNode` (shared password), then POSTs the entry payload to `{recipient.fqid}/inbox`.
+- For each remote recipient, the system looks up the corresponding `RemoteNode` (`username` / `password`), then POSTs the entry payload to `{recipient.fqid}/inbox`.
 - The payload includes author data, entry metadata, content, and base64-encoded images.
 
 **Key files**: `nodes/outbound.py` (lines 61-108), `nodes/http.py` (lines 8-42).
@@ -1385,7 +1390,7 @@ def approve_authors(modeladmin, request, queryset):
 **Requirement**: As a node admin, I want to connect to remote nodes by entering only the URL, username, and password.
 
 **Implementation** (partial):
-- The `RemoteNode` model stores `api_base_url`, a single shared `password`, and `is_active`. Admins on both nodes agree on one secret; each enters the other's API URL and that same password. Outbound Basic Auth uses fixed username `node` plus that password.
+- The `RemoteNode` model stores `api_base_url`, bilateral `username` and `password`, and `is_active`. Admins on both nodes agree on the same username/password pair; each enters the other's API URL and those credentials on their row for that partner.
 - `RemoteNodeAdmin` in Django Admin allows adding/editing these fields.
 - No custom connection-test UI exists beyond the admin interface.
 
@@ -1418,8 +1423,8 @@ def approve_authors(modeladmin, request, queryset):
 
 **Implementation**:
 - `RemoteNode` entries are created via Django Admin.
-- Admin fields: display name, API base URL, shared password, active toggle.
-- Once a `RemoteNode` is added and `is_active=True`, the outbound fan-out system (`nodes/outbound.py`) will use it to push entries to remote followers hosted on that node.
+- Admin fields: display name, API base URL, username, password, active toggle.
+- Once a `RemoteNode` is added and `is_active=True`, the outbound fan-out system (`nodes/outbound.py`) will use it to push entries (and comments/likes on remote entries) to the appropriate remote inboxes.
 
 **Key files**: `nodes/models.py`, `nodes/admin.py`.
 
@@ -1442,7 +1447,7 @@ def approve_authors(modeladmin, request, queryset):
 **Requirement**: As a node admin, I can prevent nodes from connecting if they don't have valid credentials.
 
 **Implementation** (partial):
-- The inbox endpoint requires HTTP Basic Auth. `_basic_auth_user()` validates the password against active `RemoteNode` rows.
+- The inbox endpoint requires HTTP Basic Auth. `_basic_auth_user()` validates `username` + `password` against active `RemoteNode` rows.
 - If no valid credentials are provided, the inbox returns 401.
 
 **Key files**: `interactions/views.py` (lines 127-153, 448-454).
@@ -1454,13 +1459,13 @@ def approve_authors(modeladmin, request, queryset):
 **Requirement**: As a node admin, node to node connections can be authenticated with HTTP Basic Auth.
 
 **Implementation**:
-- **Outbound**: `post_to_inbox()` / `get_remote_resource()` in `nodes/http.py` send `auth=("node", remote_node.password)`.
+- **Outbound**: `post_to_inbox()` / `get_remote_resource()` in `nodes/http.py` send `auth=(remote_node.username, remote_node.password)`.
 
 ```python
-resp = requests.post(inbox_url, json=payload, auth=("node", password), timeout=10)
+resp = requests.post(inbox_url, json=payload, auth=(username, password), timeout=10)
 ```
 
-- **Inbound**: `_basic_auth_user()` decodes `Authorization: Basic` and `authenticate_remote_node()` matches the password to an active `RemoteNode`.
+- **Inbound**: `_basic_auth_user()` decodes `Authorization: Basic` and `authenticate_remote_node()` matches **username and password** to an active `RemoteNode`.
 
 **Key files**: `nodes/http.py` (lines 8-42), `interactions/views.py` (lines 127-153), `nodes/services.py`.
 

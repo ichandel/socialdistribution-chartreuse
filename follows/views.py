@@ -397,7 +397,7 @@ def follow_remote(request):
         messages.warning(
             request,
             f"Their inbox returned HTTP {inbox_resp.status_code}: {detail}. "
-            "Make sure both nodes have a Remote Node entry with the same shared password.",
+            "Make sure both nodes have a Remote Node entry with the same username and password.",
         )
     else:
         messages.success(request, f"Now following {remote_author.display_name}.")

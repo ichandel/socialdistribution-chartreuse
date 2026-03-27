@@ -1,13 +1,38 @@
 import base64
 import logging
 import os
+import re
 
 from follows.models import FollowRequest
+
+from authors.models import Author
 
 from .http import post_to_inbox
 from .models import RemoteNode
 
 logger = logging.getLogger(__name__)
+
+_UUID_IN_PATH = re.compile(r"/api/authors/([0-9a-fA-F-]{36})")
+
+
+def _extract_author_fqid(fqid):
+    """Return author FQID (no trailing slash) parsed from an entry/comment/like object URL, or None."""
+    if not fqid:
+        return None
+    text = str(fqid).strip()
+    m = _UUID_IN_PATH.search(text)
+    if not m:
+        return None
+    return text[: m.end()].rstrip("/")
+
+
+def _author_for_fqid(author_fqid):
+    if not author_fqid:
+        return None
+    normalized = author_fqid.rstrip("/")
+    return Author.objects.filter(fqid=normalized).first() or Author.objects.filter(
+        fqid=normalized + "/"
+    ).first()
 
 
 def _build_author_data(author):
@@ -141,3 +166,76 @@ def fan_out_unfollow(actor, remote_object):
         "object": _build_author_data(remote_object),
     }
     post_to_inbox(node, remote_object.fqid, payload)
+
+
+def fan_out_comment(comment_obj):
+    """POST a comment to the remote entry author's inbox (spec: comments go to entry author)."""
+    author_fqid = _extract_author_fqid(comment_obj.entry_fqid)
+    if not author_fqid:
+        logger.warning(
+            "fan_out_comment: could not parse author FQID from entry %r",
+            comment_obj.entry_fqid,
+        )
+        return
+    author = _author_for_fqid(author_fqid)
+    if not author or author.user_id:
+        return
+
+    node = _node_for_author(author)
+    if not node:
+        logger.warning(
+            "fan_out_comment: no active RemoteNode for host %s",
+            author.host,
+        )
+        return
+
+    payload = {
+        "type": "comment",
+        "id": comment_obj.id,
+        "author": comment_obj.author_data,
+        "comment": comment_obj.comment,
+        "contentType": comment_obj.contentType,
+        "entry": str(comment_obj.entry_fqid).rstrip("/"),
+    }
+    post_to_inbox(node, author.fqid, payload)
+
+
+def fan_out_like(like_obj):
+    """POST a like to the remote entry owner's inbox (entry likes and comment likes)."""
+    from interactions.models import Comment
+
+    object_fqid = str(like_obj.object_fqid or "").strip().rstrip("/")
+    entry_fqid_for_owner = object_fqid
+
+    if "/commented/" in object_fqid:
+        comment = Comment.objects.filter(id=object_fqid).first()
+        if comment:
+            entry_fqid_for_owner = str(comment.entry_fqid).rstrip("/")
+
+    author_fqid = _extract_author_fqid(entry_fqid_for_owner)
+    if not author_fqid:
+        logger.warning(
+            "fan_out_like: could not parse author FQID from object %r",
+            like_obj.object_fqid,
+        )
+        return
+
+    author = _author_for_fqid(author_fqid)
+    if not author or author.user_id:
+        return
+
+    node = _node_for_author(author)
+    if not node:
+        logger.warning(
+            "fan_out_like: no active RemoteNode for host %s",
+            author.host,
+        )
+        return
+
+    payload = {
+        "type": "like",
+        "id": like_obj.id,
+        "author": like_obj.author_data,
+        "object": object_fqid,
+    }
+    post_to_inbox(node, author.fqid, payload)

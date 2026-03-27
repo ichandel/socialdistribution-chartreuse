@@ -7,9 +7,13 @@ class RemoteNode(models.Model):
         unique=True,
         help_text="Base API URL of the remote node, e.g. https://node2.herokuapp.com/api/",
     )
+    username = models.CharField(
+        max_length=200,
+        help_text="Username for HTTP Basic Auth with this node (must match the partner node's RemoteNode row).",
+    )
     password = models.CharField(
         max_length=200,
-        help_text="Shared password for this node connection. Must be the same on both sides.",
+        help_text="Password for HTTP Basic Auth; must match the partner node's RemoteNode row.",
     )
     is_active = models.BooleanField(
         default=True,
