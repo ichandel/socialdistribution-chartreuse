@@ -397,8 +397,7 @@ def follow_remote(request):
         messages.warning(
             request,
             f"Their inbox returned HTTP {inbox_resp.status_code}: {detail}. "
-            "On the other node, create a Django User whose username and password match "
-            "this node's Remote node → Outbound username/password (used when we POST to them).",
+            "Make sure both nodes have a Remote Node entry with the same shared password.",
         )
     else:
         messages.success(request, f"Now following {remote_author.display_name}.")

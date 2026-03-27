@@ -1,10 +1,8 @@
 import json
-import os
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
-from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -138,18 +136,9 @@ def _basic_auth_user(request):
     username, password = decoded.split(":", 1)
     username = username.strip()
     password = password.strip()
-    if not username:
+    if not password:
         return None
-    # Optional compatibility mode:
-    # allow standard Django user credentials for inbound node auth when enabled.
-    allow_user_fallback = os.getenv("INBOX_ALLOW_DJANGO_USER_AUTH", "0") == "1"
-    if allow_user_fallback:
-        auth_user = authenticate(request, username=username, password=password)
-        if auth_user is not None and getattr(auth_user, "is_active", False):
-            return auth_user
-
-    # US-59 default: only credentials registered as active remote node
-    # credentials may access inbox endpoints.
+    # US-59: only shared passwords on an active RemoteNode may access inbox.
     return authenticate_remote_node(username, password)
 
 

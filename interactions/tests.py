@@ -131,8 +131,7 @@ class InteractionApiTests(TestCase):
         self.remote_node = RemoteNode.objects.create(
             display_name="Node A",
             api_base_url="https://node-a.example.com/api/",
-            outbound_username="commenter",
-            outbound_password="StrongPass123!",
+            password="StrongPass123!",
             is_active=True,
         )
 
@@ -282,7 +281,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -312,7 +311,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "wrong-pass"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "wrong-pass"),
         )
         self.assertEqual(response.status_code, 401)
 
@@ -338,7 +337,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("entryowner", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "not-a-node-password"),
         )
         self.assertEqual(response.status_code, 401)
 
@@ -465,7 +464,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -592,7 +591,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)

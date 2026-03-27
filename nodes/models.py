@@ -5,15 +5,11 @@ class RemoteNode(models.Model):
     display_name = models.CharField(max_length=200)
     api_base_url = models.URLField(
         unique=True,
-        help_text="Base API URL, e.g. https://node2.herokuapp.com/api/",
+        help_text="Base API URL of the remote node, e.g. https://node2.herokuapp.com/api/",
     )
-    outbound_username = models.CharField(
+    password = models.CharField(
         max_length=200,
-        help_text="Must match a Django username on the REMOTE node (that node checks it for inbox Basic Auth).",
-    )
-    outbound_password = models.CharField(
-        max_length=200,
-        help_text="Password for that user on the REMOTE node.",
+        help_text="Shared password for this node connection. Must be the same on both sides.",
     )
     is_active = models.BooleanField(
         default=True,

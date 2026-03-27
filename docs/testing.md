@@ -185,9 +185,8 @@ python manage.py test
   - tests: `nodes.tests.UserStory61DisableNodeTests`
 
 - **US-60 (node-to-node HTTP Basic Auth):**
-  - outbound inbox POSTs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
-  - outbound remote resource GETs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
-  - inbound inbox auth is parsed from `Authorization: Basic ...` and matched against active `RemoteNode` credentials
+  - outbound inbox POSTs and remote GETs use HTTP Basic Auth username `node` and the `RemoteNode.password` shared secret
+  - inbound inbox auth matches the Basic Auth password against an active `RemoteNode.password` (username ignored)
   - related tests are in:
     - `nodes.tests.UserStory60BasicAuthTests`
     - `interactions.tests.InteractionApiTests` inbox auth cases
@@ -290,7 +289,7 @@ python manage.py runserver
 
 # 2) add a RemoteNode in admin:
 #    /admin/nodes/remotenode/add/
-#    set display_name, api_base_url, outbound_username, outbound_password, is_active=True
+#    set display_name, api_base_url, password (shared with the other node), is_active=True
 
 # 3) trigger fan-out by creating/updating a PUBLIC entry (UI or API)
 

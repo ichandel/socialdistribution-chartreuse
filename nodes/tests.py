@@ -10,6 +10,7 @@ from follows.models import FollowRequest
 from .models import RemoteNode
 from .http import get_remote_resource, post_to_inbox
 from .outbound import fan_out_entry
+from .services import NODE_BASIC_AUTH_USERNAME
 
 
 class UserStory58RemoveNodeTests(TestCase):
@@ -52,8 +53,7 @@ class UserStory58RemoveNodeTests(TestCase):
         node = RemoteNode.objects.create(
             display_name="Node B",
             api_base_url="https://node-b.example.com/api/",
-            outbound_username="node-b-user",
-            outbound_password="node-b-pass",
+            password="node-b-pass",
             is_active=True,
         )
 
@@ -70,8 +70,7 @@ class UserStory58RemoveNodeTests(TestCase):
         RemoteNode.objects.create(
             display_name="Node B",
             api_base_url="https://node-b.example.com/api/",
-            outbound_username="node-b-user",
-            outbound_password="node-b-pass",
+            password="node-b-pass",
             is_active=True,
         ).delete()
 
@@ -116,8 +115,7 @@ class UserStory61DisableNodeTests(TestCase):
         self.node = RemoteNode.objects.create(
             display_name="Node C",
             api_base_url="https://node-c.example.com/api/",
-            outbound_username="node-c-user",
-            outbound_password="node-c-pass",
+            password="node-c-pass",
             is_active=True,
         )
 
@@ -141,26 +139,25 @@ class UserStory61DisableNodeTests(TestCase):
 
         mocked_post.assert_called_once()
 
+
 class UserStory55AdminNodeTests(TestCase):
-    """US-55: Admin can connect to remote nodes by entering URL, username, and password."""
+    """US-55: Admin can connect to remote nodes by entering URL and shared password."""
 
     def test_remote_node_creation_without_code_edit(self):
         """
         Simulates the Admin UI saving a new remote node connection to the database
-        using only the URL, username, and password.
+        using only the URL and shared password.
         """
         node = RemoteNode.objects.create(
             display_name="Team Chartreuse Target",
             api_base_url="https://target-node.herokuapp.com/api",
-            outbound_username="our_node_username",
-            outbound_password="our_node_password"
+            password="shared_secret_123",
         )
-        
+
         saved_node = RemoteNode.objects.get(id=node.id)
-        
+
         self.assertEqual(saved_node.api_base_url, "https://target-node.herokuapp.com/api/")
-        self.assertEqual(saved_node.outbound_username, "our_node_username")
-        self.assertEqual(saved_node.outbound_password, "our_node_password")
+        self.assertEqual(saved_node.password, "shared_secret_123")
         self.assertTrue(saved_node.is_active)
 
     def test_remote_node_string_representation(self):
@@ -168,8 +165,7 @@ class UserStory55AdminNodeTests(TestCase):
         node = RemoteNode.objects.create(
             display_name="Node X",
             api_base_url="https://nodex.example.com/api/",
-            outbound_username="user",
-            outbound_password="password"
+            password="password",
         )
         self.assertEqual(str(node), "Node X (https://nodex.example.com/api/)")
 
@@ -183,8 +179,7 @@ class UserStory60BasicAuthTests(TestCase):
         self.node = RemoteNode.objects.create(
             display_name="Node Basic Auth",
             api_base_url="https://basic-auth-node.example.com/api/",
-            outbound_username="basic-user",
-            outbound_password="basic-pass",
+            password="basic-pass",
             is_active=True,
         )
 
@@ -202,7 +197,7 @@ class UserStory60BasicAuthTests(TestCase):
         mocked_post.assert_called_once_with(
             "https://basic-auth-node.example.com/api/authors/123/inbox",
             json=payload,
-            auth=("basic-user", "basic-pass"),
+            auth=(NODE_BASIC_AUTH_USERNAME, "basic-pass"),
             timeout=10,
         )
 
@@ -225,6 +220,6 @@ class UserStory60BasicAuthTests(TestCase):
         )
         mocked_get.assert_called_once_with(
             "https://basic-auth-node.example.com/api/authors/123",
-            auth=("basic-user", "basic-pass"),
+            auth=(NODE_BASIC_AUTH_USERNAME, "basic-pass"),
             timeout=10,
         )
