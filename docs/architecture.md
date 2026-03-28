@@ -410,7 +410,12 @@ When a local author creates, edits, or deletes an entry, the system "fans out" t
 
 3. **`fan_out_unfollow(actor, remote_object)`**: Sends an `unfollow` type payload to the remote author's inbox.
 
-4. **`fan_out_comment(comment)`** / **`fan_out_like(like)`**: After a local user creates a comment or like targeting a **remote** entry (or a comment on such an entry), POSTs the comment/like object to the **remote entry owner's** inbox so their node can store it. Skipped when the entry owner is local (`Author.user` set).
+4. **`fan_out_comment(comment)`** / **`fan_out_like(like)`** / **`fan_out_unlike(like)`**:
+   - When the **entry owner is remote** (`Author.user` is null): POST the comment, like, or unlike payload to that author's inbox (same routing as before; likes on comments still resolve the entry owner via the comment's `entry_fqid`).
+   - When the **entry owner is local**: resolve the `Entry` from the canonical entry FQID and fan out to the same **`_remote_recipients(entry)`** as `fan_out_entry`, so remote followers who received the entry also receive comments/likes/unlikes on it.
+   - **`fan_out_unlike`** runs before the local `Like` row is deleted (DELETE on the likes API). Payload type is `unlike` with the like `id`, `author`, and `object` FQIDs.
+
+Entry detail and API JSON use **`Entry.fqid` when set** (replicated remote entries) so the UI and clients use the canonical entry URL from the origin node, not `{author.fqid}/entries/{local_db_id}`.
 
 Interactions views also resolve **remote** inbox-copied entries by FQID suffix (`_resolve_entry`, `_entry_fqid_for_path`, `_comment_fqid_for_path`) so comments, likes, and comment-like counts use the canonical entry/comment FQIDs.
 
@@ -421,7 +426,8 @@ The `POST /api/authors/<uuid>/inbox` endpoint accepts payloads of different type
 | Type | Action |
 |------|--------|
 | `comment` / `Comment` | Upserts a `Comment` row with `local_author=None` |
-| `like` / `Like` | Upserts a `Like` row with `local_author=None` |
+| `like` / `Like` | Upserts a `Like` row with `local_author=None`. Before insert, deletes any existing inbox-received likes with the same `author.id` and `object` (dedupes re-likes after unlike / new like id) |
+| `unlike` / `Unlike` | Deletes the `Like` row with the given `id` (node-to-node removal) |
 | `entry` / `Entry` | Upserts an `Entry` row linked to a remote proxy author; handles `visibility=DELETED` as soft-delete; decodes base64 images |
 | `follow` / `Follow` | Creates/resets a `FollowRequest` with `status=PENDING` from the remote actor to the local author |
 | `unfollow` / `Unfollow` | Deletes the `FollowRequest` from the remote actor to the local author |

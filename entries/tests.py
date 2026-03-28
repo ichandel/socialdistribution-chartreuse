@@ -1115,3 +1115,56 @@ class EntryApiTests(TestCase):
         delete_response = self.client.delete(f"/api/authors/{self.owner.id}/entries/{entry.id}")
         self.assertEqual(put_response.status_code, 403)
         self.assertEqual(delete_response.status_code, 403)
+
+
+class EntryFqidCanonicalTests(TestCase):
+    """Remote replicated entries must expose canonical entry.fqid, not local integer id."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="fqiduser",
+            password="StrongPass123!",
+        )
+        self.author = Author.objects.get(user=self.user)
+        self.author.host = "http://127.0.0.1:8000/"
+        self.author.save()
+
+    def test_remote_entry_uses_stored_fqid_in_api_and_views_helpers(self):
+        from entries import api_views
+        from entries.views import _entry_fqid as views_entry_fqid
+
+        remote_author = Author.objects.create(
+            user=None,
+            fqid="https://remote.example/api/authors/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            host="https://remote.example/",
+            display_name="R",
+        )
+        canonical = (
+            "https://remote.example/api/authors/"
+            "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/entries/42"
+        )
+        entry = Entry.objects.create(
+            author=remote_author,
+            title="replicated",
+            content="x",
+            content_type="text/plain",
+            visibility="PUBLIC",
+            fqid=canonical,
+        )
+        self.assertEqual(api_views._entry_fqid(entry), canonical)
+        self.assertEqual(views_entry_fqid(entry), canonical)
+
+    def test_local_entry_builds_fqid_when_not_stored(self):
+        from entries import api_views
+        from entries.views import _entry_fqid as views_entry_fqid
+
+        entry = Entry.objects.create(
+            author=self.author,
+            title="local",
+            content="x",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        expected = f"{self.author.fqid.rstrip('/')}/entries/{entry.id}"
+        self.assertEqual(api_views._entry_fqid(entry), expected)
+        self.assertEqual(views_entry_fqid(entry), expected)

@@ -361,7 +361,7 @@ Example comment collection response:
 
 **POST** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — create like on the entry or a provided `object` FQID (comment like). Session auth required. Returns `201` new, `200` if already liked.
 
-**DELETE** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — remove like on the entry or provided `object` FQID. Session auth required. Returns `204`.
+**DELETE** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — remove like on the entry or provided `object` FQID. Session auth required. Returns `204`. The server fans out an `unlike` inbox payload to remote entry owners or followers (same routing as `fan_out_like`) before deleting the local row.
 
 **GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — list likes on one entry. Supports `page` and `size`. No auth.
 
@@ -552,7 +552,9 @@ When a local author creates, edits, or deletes an entry, the node automatically 
 - **Deletes (US-17):** send the entry with `visibility: "DELETED"` to the same recipients.
 - **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
 
-When a local author **comments on** or **likes** a **remote** entry (or likes a comment on such an entry), the node POSTs the comment/like object to that **remote entry author's** inbox (`fan_out_comment` / `fan_out_like` in `nodes/outbound.py`), using the same `RemoteNode` credentials.
+When a local author **comments on**, **likes**, or **unlikes** a **remote** entry (or interacts with a comment on such an entry), the node POSTs the payload to that **remote entry author's** inbox (`fan_out_comment` / `fan_out_like` / `fan_out_unlike` in `nodes/outbound.py`), using the same `RemoteNode` credentials.
+
+When the target entry's author is **local**, comments, likes, and unlikes are **pushed to each eligible remote follower** (same recipient set as entry fan-out) so nodes that hold a copy of the entry stay in sync.
 
 Fan-out is triggered automatically after both API and browser entry operations.
 

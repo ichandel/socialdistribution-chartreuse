@@ -39,6 +39,8 @@ def _can_view_entry(request, entry, author):
 
 
 def _entry_fqid(entry):
+    if entry.fqid:
+        return str(entry.fqid).rstrip("/")
     return f"{entry.author.fqid.rstrip('/')}/entries/{entry.id}"
 
 

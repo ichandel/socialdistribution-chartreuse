@@ -113,7 +113,9 @@ python manage.py test
   - single like retrieval works (`GET /api/authors/{author_id}/liked/{like_serial}`)
   - like IDs are returned as full URL FQIDs (`/liked/{serial}`)
   - inbox accepts remote like payloads via Basic auth (`POST /api/authors/{author_id}/inbox`)
-  
+  - inbox accepts `unlike` payloads (Basic auth) and deletes the like by `id`
+  - inbox replaces prior remote likes when the same author likes the same object again (dedupe by `author.id` + `object`)
+
 - **US-15 (likes on comments):**
   - authenticated author can like a comment by sending `object=<comment_fqid>` to entry likes endpoint
   - duplicate comment-like by same author/object is idempotent (single stored like)
@@ -187,7 +189,8 @@ python manage.py test
 - **US-60 (node-to-node HTTP Basic Auth):**
   - outbound inbox POSTs and remote GETs use HTTP Basic Auth `RemoteNode.username` and `RemoteNode.password`
   - inbound inbox auth matches Basic Auth username and password against an active `RemoteNode`
-  - comment/like fan-out to remote entry owners: `nodes.tests.FanOutCommentLikeTests`
+  - comment/like/unlike fan-out (remote owners or local entry + remote followers): `nodes.tests.FanOutCommentLikeTests`
+  - canonical `Entry.fqid` in API/detail helpers: `entries.tests.EntryFqidCanonicalTests`
   - related tests are in:
     - `nodes.tests.UserStory60BasicAuthTests`
     - `interactions.tests.InteractionApiTests` inbox auth cases

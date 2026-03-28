@@ -432,7 +432,15 @@ def entry_likes(request, author_serial, entry_serial):
             local_author = Author.objects.get(user=request.user)
         except Author.DoesNotExist:
             return JsonResponse({"detail": "Local author profile not found."}, status=404)
-        Like.objects.filter(local_author=local_author, object_fqid=target_object_fqid).delete()
+        existing = Like.objects.filter(
+            local_author=local_author,
+            object_fqid=target_object_fqid,
+        ).first()
+        if existing:
+            from nodes.outbound import fan_out_unlike
+
+            fan_out_unlike(existing)
+            existing.delete()
         return JsonResponse({}, status=204)
 
     return HttpResponseNotAllowed(["GET", "POST", "DELETE"])
@@ -516,14 +524,29 @@ def inbox(request, author_serial):
         if not isinstance(author_data, dict) or not like_id or not object_fqid:
             return JsonResponse({"detail": "Invalid like payload."}, status=400)
 
+        author_id_str = (author_data.get("id") or "").strip()
+        clean_fqid = str(object_fqid).rstrip("/")
+        if author_id_str:
+            Like.objects.filter(
+                author_data__id=author_id_str,
+                object_fqid=clean_fqid,
+            ).exclude(id=str(like_id)).delete()
+
         Like.objects.update_or_create(
             id=str(like_id),
             defaults={
                 "author_data": author_data,
                 "local_author": None,
-                "object_fqid": str(object_fqid).rstrip("/"),
+                "object_fqid": clean_fqid,
             },
         )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("unlike", "Unlike"):
+        like_id = payload.get("id")
+        if not like_id:
+            return JsonResponse({"detail": "Invalid unlike payload."}, status=400)
+        Like.objects.filter(id=str(like_id)).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
     if payload_type in ("entry", "Entry"):

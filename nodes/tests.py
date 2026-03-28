@@ -14,6 +14,7 @@ from .outbound import (
     fan_out_comment,
     fan_out_entry,
     fan_out_like,
+    fan_out_unlike,
 )
 
 
@@ -290,7 +291,8 @@ class FanOutCommentLikeTests(TestCase):
             is_active=True,
         )
 
-    def test_fan_out_comment_skipped_for_local_entry_author(self):
+    def test_fan_out_comment_no_recipients_for_local_entry(self):
+        """Local entry author with no remote followers does not POST anywhere."""
         from interactions.models import Comment
 
         entry = Entry.objects.create(
@@ -300,9 +302,7 @@ class FanOutCommentLikeTests(TestCase):
             content_type="text/plain",
             visibility="PUBLIC",
         )
-        local_entry_fqid = (
-            f"http://testserver/api/authors/{self.local_author.id}/entries/{entry.id}"
-        )
+        local_entry_fqid = f"{self.local_author.fqid.rstrip('/')}/entries/{entry.id}"
         c = Comment.objects.create(
             id="http://testserver/api/authors/x/commented/c1",
             author_data={"type": "author", "id": str(self.local_author.fqid)},
@@ -314,6 +314,39 @@ class FanOutCommentLikeTests(TestCase):
         with patch("nodes.outbound.post_to_inbox") as mocked:
             fan_out_comment(c)
         mocked.assert_not_called()
+
+    def test_fan_out_comment_fans_out_to_remote_followers_for_local_entry(self):
+        from interactions.models import Comment
+
+        FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.local_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        entry = Entry.objects.create(
+            author=self.local_author,
+            title="local entry",
+            content="y",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        local_entry_fqid = f"{self.local_author.fqid.rstrip('/')}/entries/{entry.id}"
+        c = Comment.objects.create(
+            id="http://testserver/api/authors/x/commented/c1b",
+            author_data={"type": "author", "id": str(self.local_author.fqid)},
+            local_author=self.local_author,
+            comment="hi followers",
+            contentType="text/plain",
+            entry_fqid=local_entry_fqid,
+        )
+        with patch("nodes.outbound.post_to_inbox") as mocked:
+            fan_out_comment(c)
+        mocked.assert_called_once()
+        node_arg, fqid_arg, payload = mocked.call_args[0]
+        self.assertEqual(node_arg.id, self.node.id)
+        self.assertEqual(fqid_arg, self.remote_author.fqid)
+        self.assertEqual(payload["type"], "comment")
+        self.assertEqual(payload["entry"], local_entry_fqid)
 
     def test_fan_out_comment_calls_inbox_for_remote_entry(self):
         from interactions.models import Comment
@@ -374,3 +407,79 @@ class FanOutCommentLikeTests(TestCase):
         mocked.assert_called_once()
         _, fqid_arg, _payload = mocked.call_args[0]
         self.assertEqual(fqid_arg, self.remote_author.fqid)
+
+    def test_fan_out_like_fans_out_to_remote_followers_for_local_entry(self):
+        from interactions.models import Like
+
+        FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.local_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        entry = Entry.objects.create(
+            author=self.local_author,
+            title="liked",
+            content="z",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        local_entry_fqid = f"{self.local_author.fqid.rstrip('/')}/entries/{entry.id}"
+        like = Like.objects.create(
+            id="http://testserver/api/authors/x/liked/l-local",
+            author_data={"type": "author", "id": str(self.local_author.fqid)},
+            local_author=self.local_author,
+            object_fqid=local_entry_fqid,
+        )
+        with patch("nodes.outbound.post_to_inbox") as mocked:
+            fan_out_like(like)
+        mocked.assert_called_once()
+        _, fqid_arg, payload = mocked.call_args[0]
+        self.assertEqual(fqid_arg, self.remote_author.fqid)
+        self.assertEqual(payload["type"], "like")
+        self.assertEqual(payload["object"], local_entry_fqid)
+
+    def test_fan_out_unlike_remote_entry_owner(self):
+        from interactions.models import Like
+
+        like = Like.objects.create(
+            id="http://testserver/api/authors/x/liked/unl1",
+            author_data={"type": "author", "id": str(self.local_author.fqid)},
+            local_author=self.local_author,
+            object_fqid=self.remote_entry_fqid,
+        )
+        with patch("nodes.outbound.post_to_inbox") as mocked:
+            fan_out_unlike(like)
+        mocked.assert_called_once()
+        _, fqid_arg, payload = mocked.call_args[0]
+        self.assertEqual(fqid_arg, self.remote_author.fqid)
+        self.assertEqual(payload["type"], "unlike")
+        self.assertEqual(payload["id"], like.id)
+
+    def test_fan_out_unlike_fans_out_to_remote_followers_for_local_entry(self):
+        from interactions.models import Like
+
+        FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.local_author,
+            status=FollowRequest.STATUS_APPROVED,
+        )
+        entry = Entry.objects.create(
+            author=self.local_author,
+            title="unlike fan",
+            content="z",
+            content_type="text/plain",
+            visibility="PUBLIC",
+        )
+        local_entry_fqid = f"{self.local_author.fqid.rstrip('/')}/entries/{entry.id}"
+        like = Like.objects.create(
+            id="http://testserver/api/authors/x/liked/unl2",
+            author_data={"type": "author", "id": str(self.local_author.fqid)},
+            local_author=self.local_author,
+            object_fqid=local_entry_fqid,
+        )
+        with patch("nodes.outbound.post_to_inbox") as mocked:
+            fan_out_unlike(like)
+        mocked.assert_called_once()
+        _, fqid_arg, payload = mocked.call_args[0]
+        self.assertEqual(fqid_arg, self.remote_author.fqid)
+        self.assertEqual(payload["type"], "unlike")

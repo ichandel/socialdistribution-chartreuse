@@ -529,6 +529,65 @@ class InteractionApiTests(TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Like.objects.filter(id=like_id).exists())
 
+    def test_inbox_unlike_deletes_like_by_id(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        like_id = f"http://testserver/api/authors/{self.entry_author.id}/liked/inbox-like-del"
+        Like.objects.create(
+            id=like_id,
+            author_data={
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+            },
+            local_author=None,
+            object_fqid=self.entry_fqid,
+        )
+        self.assertTrue(Like.objects.filter(id=like_id).exists())
+
+        response = self.client.post(
+            inbox_url,
+            data={"type": "unlike", "id": like_id},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+        self.assertFalse(Like.objects.filter(id=like_id).exists())
+
+    def test_inbox_like_deduplicates_same_author_and_object(self):
+        """New like from same author on same object removes previous inbox like rows."""
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        author_snap = {
+            "type": "author",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}",
+            "host": "http://testserver/api/",
+            "displayName": self.entry_author.display_name,
+            "web": f"http://testserver/authors/{self.entry_author.id}",
+            "github": "",
+            "profileImage": "",
+        }
+        like_id_old = f"http://testserver/api/authors/{self.entry_author.id}/liked/old-like"
+        like_id_new = f"http://testserver/api/authors/{self.entry_author.id}/liked/new-like"
+
+        for payload in (
+            {"type": "like", "author": author_snap, "id": like_id_old, "object": self.entry_fqid},
+            {"type": "like", "author": author_snap, "id": like_id_new, "object": self.entry_fqid},
+        ):
+            response = self.client.post(
+                inbox_url,
+                data=payload,
+                content_type="application/json",
+                HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(Like.objects.filter(id=like_id_old).exists())
+        self.assertTrue(Like.objects.filter(id=like_id_new).exists())
+        self.assertEqual(
+            Like.objects.filter(object_fqid=self.entry_fqid).count(),
+            1,
+        )
+
     def test_like_id_is_full_url_fqid(self):
         self._login_comment_author()
         response = self._post_like(self.entry_author.id, self.entry.id)

@@ -6,6 +6,7 @@ import re
 from follows.models import FollowRequest
 
 from authors.models import Author
+from entries.models import Entry
 
 from .http import post_to_inbox
 from .models import RemoteNode
@@ -13,6 +14,49 @@ from .models import RemoteNode
 logger = logging.getLogger(__name__)
 
 _UUID_IN_PATH = re.compile(r"/api/authors/([0-9a-fA-F-]{36})")
+_ENTRY_SUFFIX = re.compile(r"/entries/([^/]+)\s*$")
+
+
+def _entry_from_fqid(efqid):
+    """Resolve an Entry from its FQID (stored remote fqid or local canonical /entries/<id> URL)."""
+    if not efqid:
+        return None
+    normalized = str(efqid).rstrip("/")
+    entry = Entry.objects.filter(fqid=normalized).first()
+    if entry is not None:
+        return entry
+    m = _ENTRY_SUFFIX.search(normalized)
+    if not m:
+        return None
+    entry_tail = m.group(1)
+    author_fqid = _extract_author_fqid(normalized)
+    if not author_fqid:
+        return None
+    author = _author_for_fqid(author_fqid)
+    if not author:
+        return None
+    m_auth = _UUID_IN_PATH.search(normalized)
+    author_uuid_in_url = m_auth.group(1) if m_auth else None
+    try:
+        entry_id = int(entry_tail)
+    except (ValueError, TypeError):
+        entry_id = None
+    if entry_id is not None:
+        local_entry = Entry.objects.filter(id=entry_id, author=author).first()
+        if local_entry is not None:
+            return local_entry
+    if author_uuid_in_url:
+        author_suffix = f"/authors/{author_uuid_in_url}"
+        entry_suffix = f"/entries/{entry_tail}"
+        return (
+            Entry.objects.filter(
+                author__fqid__endswith=author_suffix,
+                fqid__endswith=entry_suffix,
+            )
+            .select_related("author")
+            .first()
+        )
+    return None
 
 
 def _extract_author_fqid(fqid):
@@ -168,8 +212,19 @@ def fan_out_unfollow(actor, remote_object):
     post_to_inbox(node, remote_object.fqid, payload)
 
 
+def _comment_payload(comment_obj):
+    return {
+        "type": "comment",
+        "id": comment_obj.id,
+        "author": comment_obj.author_data,
+        "comment": comment_obj.comment,
+        "contentType": comment_obj.contentType,
+        "entry": str(comment_obj.entry_fqid).rstrip("/"),
+    }
+
+
 def fan_out_comment(comment_obj):
-    """POST a comment to the remote entry author's inbox (spec: comments go to entry author)."""
+    """POST a comment to the entry author's inbox, or fan out to remote followers if author is local."""
     author_fqid = _extract_author_fqid(comment_obj.entry_fqid)
     if not author_fqid:
         logger.warning(
@@ -178,7 +233,28 @@ def fan_out_comment(comment_obj):
         )
         return
     author = _author_for_fqid(author_fqid)
-    if not author or author.user_id:
+    if not author:
+        logger.warning(
+            "fan_out_comment: no Author for FQID %r",
+            author_fqid,
+        )
+        return
+
+    payload = _comment_payload(comment_obj)
+
+    if author.user_id:
+        entry = _entry_from_fqid(comment_obj.entry_fqid)
+        if not entry:
+            logger.warning(
+                "fan_out_comment: could not resolve entry for local fan-out entry_fqid=%r",
+                comment_obj.entry_fqid,
+            )
+            return
+        recipients = _remote_recipients(entry)
+        for recipient in recipients:
+            node = _node_for_author(recipient)
+            if node:
+                post_to_inbox(node, recipient.fqid, payload)
         return
 
     node = _node_for_author(author)
@@ -188,20 +264,29 @@ def fan_out_comment(comment_obj):
             author.host,
         )
         return
-
-    payload = {
-        "type": "comment",
-        "id": comment_obj.id,
-        "author": comment_obj.author_data,
-        "comment": comment_obj.comment,
-        "contentType": comment_obj.contentType,
-        "entry": str(comment_obj.entry_fqid).rstrip("/"),
-    }
     post_to_inbox(node, author.fqid, payload)
 
 
-def fan_out_like(like_obj):
-    """POST a like to the remote entry owner's inbox (entry likes and comment likes)."""
+def _like_payload(like_obj, object_fqid):
+    return {
+        "type": "like",
+        "id": like_obj.id,
+        "author": like_obj.author_data,
+        "object": object_fqid,
+    }
+
+
+def _unlike_payload(like_obj, object_fqid):
+    return {
+        "type": "unlike",
+        "id": like_obj.id,
+        "author": like_obj.author_data,
+        "object": object_fqid,
+    }
+
+
+def _fan_out_like_or_unlike(like_obj, is_unlike):
+    """Shared routing for like/unlike fan-out (entry or comment object)."""
     from interactions.models import Comment
 
     object_fqid = str(like_obj.object_fqid or "").strip().rstrip("/")
@@ -214,28 +299,60 @@ def fan_out_like(like_obj):
 
     author_fqid = _extract_author_fqid(entry_fqid_for_owner)
     if not author_fqid:
+        op = "fan_out_unlike" if is_unlike else "fan_out_like"
         logger.warning(
-            "fan_out_like: could not parse author FQID from object %r",
+            "%s: could not parse author FQID from object %r",
+            op,
             like_obj.object_fqid,
         )
         return
 
     author = _author_for_fqid(author_fqid)
-    if not author or author.user_id:
+    if not author:
+        op = "fan_out_unlike" if is_unlike else "fan_out_like"
+        logger.warning("%s: no Author for FQID %r", op, author_fqid)
+        return
+
+    payload = (
+        _unlike_payload(like_obj, object_fqid)
+        if is_unlike
+        else _like_payload(like_obj, object_fqid)
+    )
+
+    if author.user_id:
+        entry = _entry_from_fqid(entry_fqid_for_owner)
+        if not entry:
+            op = "fan_out_unlike" if is_unlike else "fan_out_like"
+            logger.warning(
+                "%s: could not resolve entry for local fan-out entry_fqid=%r",
+                op,
+                entry_fqid_for_owner,
+            )
+            return
+        recipients = _remote_recipients(entry)
+        for recipient in recipients:
+            node = _node_for_author(recipient)
+            if node:
+                post_to_inbox(node, recipient.fqid, payload)
         return
 
     node = _node_for_author(author)
     if not node:
+        op = "fan_out_unlike" if is_unlike else "fan_out_like"
         logger.warning(
-            "fan_out_like: no active RemoteNode for host %s",
+            "%s: no active RemoteNode for host %s",
+            op,
             author.host,
         )
         return
-
-    payload = {
-        "type": "like",
-        "id": like_obj.id,
-        "author": like_obj.author_data,
-        "object": object_fqid,
-    }
     post_to_inbox(node, author.fqid, payload)
+
+
+def fan_out_like(like_obj):
+    """POST a like to the remote entry owner's inbox (entry likes and comment likes)."""
+    _fan_out_like_or_unlike(like_obj, is_unlike=False)
+
+
+def fan_out_unlike(like_obj):
+    """POST an unlike to the remote entry owner's inbox so followers can remove the like row."""
+    _fan_out_like_or_unlike(like_obj, is_unlike=True)
