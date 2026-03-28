@@ -716,6 +716,60 @@ class InteractionApiTests(TestCase):
         self.assertTrue(Like.objects.filter(id=like_id).exists())
         self.assertTrue(Like.objects.filter(id=like_id, object_fqid=comment.id).exists())
 
+    def test_comment_likes_resolves_fqid_for_remote_comment_author(self):
+        """
+        Likes on a remote user's comment must be returned correctly even when the
+        comment author UUID differs from the entry author UUID.
+
+        Scenario: entry is on Node A; comment was posted by a Node B user (stored via
+        inbox). The comment_likes API is called with the comment author's UUID as
+        author_serial, NOT the entry author's UUID.  _comment_fqid_for_path must
+        find the comment by serial suffix regardless of the author mismatch.
+        """
+        remote_author = Author.objects.create(
+            user=None,
+            fqid="https://node-b.example.com/api/authors/cccccccc-0000-0000-0000-000000000001",
+            host="https://node-b.example.com/",
+            display_name="Remote B User",
+        )
+        comment_serial = "dddddddd-0000-0000-0000-000000000002"
+        comment_fqid = (
+            f"https://node-b.example.com/api/authors/"
+            f"cccccccc-0000-0000-0000-000000000001/commented/{comment_serial}"
+        )
+        entry_fqid = (
+            f"http://testserver/api/authors/{self.entry_author.id}/entries/{self.entry.id}"
+        )
+        Comment.objects.create(
+            id=comment_fqid,
+            author_data={"type": "author", "id": remote_author.fqid},
+            local_author=None,
+            comment="remote comment",
+            contentType="text/plain",
+            entry_fqid=entry_fqid,
+        )
+        like_fqid = (
+            f"http://testserver/api/authors/{self.entry_author.id}/liked/inbox-xnode-like"
+        )
+        Like.objects.create(
+            id=like_fqid,
+            author_data={"type": "author", "id": self.entry_author.fqid},
+            local_author=None,
+            object_fqid=comment_fqid,
+        )
+        # URL uses the COMMENT AUTHOR's UUID (not the entry author's UUID).
+        remote_author_uuid = "cccccccc-0000-0000-0000-000000000001"
+        url = (
+            f"/api/authors/{remote_author_uuid}/entries/{self.entry.id}"
+            f"/comments/{comment_serial}/likes"
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "likes")
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["src"][0]["id"], like_fqid)
+
 
 class UserStory50LikesVisibilityTests(TestCase):
     """US-50: likes on an entry are only visible to viewers who can see that entry."""

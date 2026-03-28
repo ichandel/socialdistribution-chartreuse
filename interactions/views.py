@@ -100,8 +100,17 @@ def _entry_fqid_for_path(request, author_serial, entry_serial):
 
 
 def _comment_fqid_for_path(request, author_serial, entry_serial, comment_serial):
-    entry_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
     suffix = f"/commented/{comment_serial}"
+    # First: look up the comment directly by its UUID serial.
+    # This is necessary when the comment's author (author_serial) differs from the
+    # entry's author (e.g. a Node B comment on a Node A post). In that case the
+    # entry-based lookup below would resolve the wrong entry_fqid and miss the comment.
+    comment_obj = Comment.objects.filter(id__endswith=suffix).order_by("-published").first()
+    if comment_obj:
+        return str(comment_obj.id).rstrip("/")
+    # Second: try entry-based lookup (for cases where the comment isn't yet persisted
+    # locally but the entry is resolvable, e.g. a fresh local comment mid-request).
+    entry_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
     comment_obj = (
         Comment.objects.filter(entry_fqid=entry_fqid, id__endswith=suffix)
         .order_by("-published")
@@ -109,9 +118,7 @@ def _comment_fqid_for_path(request, author_serial, entry_serial, comment_serial)
     )
     if comment_obj:
         return str(comment_obj.id).rstrip("/")
-    return (
-        f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}"
-    ).rstrip("/")
+    return f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}".rstrip("/")
 
 
 def _entry_web_for_path(request, author_serial, entry_serial):
