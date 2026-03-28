@@ -113,7 +113,9 @@ python manage.py test
   - single like retrieval works (`GET /api/authors/{author_id}/liked/{like_serial}`)
   - like IDs are returned as full URL FQIDs (`/liked/{serial}`)
   - inbox accepts remote like payloads via Basic auth (`POST /api/authors/{author_id}/inbox`)
-  
+  - inbox accepts `unlike` payloads (Basic auth) and deletes the like by `id`
+  - inbox replaces prior remote likes when the same author likes the same object again (dedupe by `author.id` + `object`)
+
 - **US-15 (likes on comments):**
   - authenticated author can like a comment by sending `object=<comment_fqid>` to entry likes endpoint
   - duplicate comment-like by same author/object is idempotent (single stored like)
@@ -175,8 +177,8 @@ python manage.py test
   - tests: `nodes.tests.UserStory58RemoveNodeTests`
 
 - **US-59 (reject invalid node credentials):**
-  - inbox accepts only credentials that match an active `RemoteNode`
-  - wrong password or non-node local user credentials are rejected with `401`
+  - inbox accepts only credentials that match an active `RemoteNode` (`username` + `password`)
+  - wrong password, wrong username, or non-node credentials are rejected with `401`
   - tests: `interactions.tests.InteractionApiTests` inbox auth cases
 
 - **US-61 (disable node-to-node interfaces):**
@@ -185,9 +187,10 @@ python manage.py test
   - tests: `nodes.tests.UserStory61DisableNodeTests`
 
 - **US-60 (node-to-node HTTP Basic Auth):**
-  - outbound inbox POSTs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
-  - outbound remote resource GETs use the configured `RemoteNode` username/password as HTTP Basic Auth credentials
-  - inbound inbox auth is parsed from `Authorization: Basic ...` and matched against active `RemoteNode` credentials
+  - outbound inbox POSTs and remote GETs use HTTP Basic Auth `RemoteNode.username` and `RemoteNode.password`
+  - inbound inbox auth matches Basic Auth username and password against an active `RemoteNode`
+  - comment/like/unlike fan-out (remote owners or local entry + remote followers): `nodes.tests.FanOutCommentLikeTests`
+  - canonical `Entry.fqid` in API/detail helpers: `entries.tests.EntryFqidCanonicalTests`
   - related tests are in:
     - `nodes.tests.UserStory60BasicAuthTests`
     - `interactions.tests.InteractionApiTests` inbox auth cases
@@ -279,7 +282,7 @@ python manage.py test nodes.tests.UserStory58RemoveNodeTests -v 2
 US-59 validation checks:
 
 ```bash
-python manage.py test interactions.tests.InteractionApiTests.test_inbox_rejects_invalid_node_credentials interactions.tests.InteractionApiTests.test_inbox_rejects_non_registered_node_user -v 2
+python manage.py test interactions.tests.InteractionApiTests.test_inbox_rejects_invalid_node_credentials interactions.tests.InteractionApiTests.test_inbox_rejects_non_registered_node_user interactions.tests.InteractionApiTests.test_inbox_rejects_wrong_username -v 2
 ```
 
 US-58 manual verification:
@@ -290,7 +293,7 @@ python manage.py runserver
 
 # 2) add a RemoteNode in admin:
 #    /admin/nodes/remotenode/add/
-#    set display_name, api_base_url, outbound_username, outbound_password, is_active=True
+#    set display_name, api_base_url, username, password (agreed with the other node), is_active=True
 
 # 3) trigger fan-out by creating/updating a PUBLIC entry (UI or API)
 

@@ -30,6 +30,8 @@ def _author_payload(request, author):
 
 
 def _entry_fqid(entry):
+    if entry.fqid:
+        return str(entry.fqid).rstrip("/")
     return f"{entry.author.fqid.rstrip('/')}/entries/{entry.id}"
 
 

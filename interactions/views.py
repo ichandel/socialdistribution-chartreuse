@@ -1,10 +1,8 @@
 import json
-import os
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
-from django.contrib.auth import authenticate
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -23,14 +21,28 @@ from .models import Comment, Like
 def _resolve_entry(author_serial, entry_serial):
     """Return the Entry for (author_serial, entry_serial), or None if missing.
 
-    The route includes both author and entry serial, so we verify ownership
-    instead of resolving by entry id alone.
+    Prefer local integer id + author match; also resolve remote/inbox entries by FQID suffix.
     """
     try:
         entry_id = int(entry_serial)
     except (ValueError, TypeError):
-        return None
-    return Entry.objects.filter(id=entry_id, author_id=author_serial).first()
+        entry_id = None
+
+    if entry_id is not None:
+        local_entry = Entry.objects.filter(id=entry_id, author_id=author_serial).first()
+        if local_entry is not None:
+            return local_entry
+
+    author_suffix = f"/authors/{author_serial}"
+    entry_suffix = f"/entries/{entry_serial}"
+    return (
+        Entry.objects.filter(
+            author__fqid__endswith=author_suffix,
+            fqid__endswith=entry_suffix,
+        )
+        .select_related("author")
+        .first()
+    )
 
 
 def _can_view_entry(entry, requester_author):
@@ -81,7 +93,32 @@ def _web_base(request):
 
 
 def _entry_fqid_for_path(request, author_serial, entry_serial):
+    entry_obj = _resolve_entry(author_serial, entry_serial)
+    if entry_obj and entry_obj.fqid:
+        return str(entry_obj.fqid).rstrip("/")
     return f"{_api_base(request)}authors/{author_serial}/entries/{entry_serial}"
+
+
+def _comment_fqid_for_path(request, author_serial, entry_serial, comment_serial):
+    suffix = f"/commented/{comment_serial}"
+    # First: look up the comment directly by its UUID serial.
+    # This is necessary when the comment's author (author_serial) differs from the
+    # entry's author (e.g. a Node B comment on a Node A post). In that case the
+    # entry-based lookup below would resolve the wrong entry_fqid and miss the comment.
+    comment_obj = Comment.objects.filter(id__endswith=suffix).order_by("-published").first()
+    if comment_obj:
+        return str(comment_obj.id).rstrip("/")
+    # Second: try entry-based lookup (for cases where the comment isn't yet persisted
+    # locally but the entry is resolvable, e.g. a fresh local comment mid-request).
+    entry_fqid = _entry_fqid_for_path(request, author_serial, entry_serial).rstrip("/")
+    comment_obj = (
+        Comment.objects.filter(entry_fqid=entry_fqid, id__endswith=suffix)
+        .order_by("-published")
+        .first()
+    )
+    if comment_obj:
+        return str(comment_obj.id).rstrip("/")
+    return f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}".rstrip("/")
 
 
 def _entry_web_for_path(request, author_serial, entry_serial):
@@ -138,18 +175,9 @@ def _basic_auth_user(request):
     username, password = decoded.split(":", 1)
     username = username.strip()
     password = password.strip()
-    if not username:
+    if not username or not password:
         return None
-    # Optional compatibility mode:
-    # allow standard Django user credentials for inbound node auth when enabled.
-    allow_user_fallback = os.getenv("INBOX_ALLOW_DJANGO_USER_AUTH", "0") == "1"
-    if allow_user_fallback:
-        auth_user = authenticate(request, username=username, password=password)
-        if auth_user is not None and getattr(auth_user, "is_active", False):
-            return auth_user
-
-    # US-59 default: only credentials registered as active remote node
-    # credentials may access inbox endpoints.
+    # US-59: credentials must match an active RemoteNode (username + password).
     return authenticate_remote_node(username, password)
 
 
@@ -263,6 +291,9 @@ def commented_collection(request, author_serial):
             contentType=content_type,
             entry_fqid=entry_fqid.rstrip("/"),
         )
+        from nodes.outbound import fan_out_comment
+
+        fan_out_comment(created)
         return JsonResponse(_serialize_comment(created), status=201)
 
     if request.method == "GET":
@@ -315,9 +346,9 @@ def comment_likes(request, author_serial, entry_serial, comment_serial):
     page_number = max(page_number, 1)
     size = max(size, 1)
 
-    comment_fqid = (
-        f"{_api_base(request)}authors/{author_serial}/commented/{comment_serial}"
-    ).rstrip("/")
+    comment_fqid = _comment_fqid_for_path(
+        request, author_serial, entry_serial, comment_serial
+    )
     queryset = Like.objects.filter(object_fqid=comment_fqid).order_by("-published")
     count = queryset.count()
     page = _slice_page(queryset, page_number, size)
@@ -391,6 +422,9 @@ def entry_likes(request, author_serial, entry_serial):
             local_author=local_author,
             object_fqid=target_object_fqid,
         )
+        from nodes.outbound import fan_out_like
+
+        fan_out_like(created)
         return JsonResponse(_serialize_like(created), status=201)
 
     if request.method == "DELETE":
@@ -405,7 +439,15 @@ def entry_likes(request, author_serial, entry_serial):
             local_author = Author.objects.get(user=request.user)
         except Author.DoesNotExist:
             return JsonResponse({"detail": "Local author profile not found."}, status=404)
-        Like.objects.filter(local_author=local_author, object_fqid=target_object_fqid).delete()
+        existing = Like.objects.filter(
+            local_author=local_author,
+            object_fqid=target_object_fqid,
+        ).first()
+        if existing:
+            from nodes.outbound import fan_out_unlike
+
+            fan_out_unlike(existing)
+            existing.delete()
         return JsonResponse({}, status=204)
 
     return HttpResponseNotAllowed(["GET", "POST", "DELETE"])
@@ -461,7 +503,7 @@ def inbox(request, author_serial):
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
 
-    if payload_type == "comment":
+    if payload_type in ("comment", "Comment"):
         author_data = payload.get("author")
         comment_id = payload.get("id")
         comment_text = payload.get("comment")
@@ -489,14 +531,29 @@ def inbox(request, author_serial):
         if not isinstance(author_data, dict) or not like_id or not object_fqid:
             return JsonResponse({"detail": "Invalid like payload."}, status=400)
 
+        author_id_str = (author_data.get("id") or "").strip()
+        clean_fqid = str(object_fqid).rstrip("/")
+        if author_id_str:
+            Like.objects.filter(
+                author_data__id=author_id_str,
+                object_fqid=clean_fqid,
+            ).exclude(id=str(like_id)).delete()
+
         Like.objects.update_or_create(
             id=str(like_id),
             defaults={
                 "author_data": author_data,
                 "local_author": None,
-                "object_fqid": str(object_fqid).rstrip("/"),
+                "object_fqid": clean_fqid,
             },
         )
+        return JsonResponse({"status": "ok"}, status=200)
+
+    if payload_type in ("unlike", "Unlike"):
+        like_id = payload.get("id")
+        if not like_id:
+            return JsonResponse({"detail": "Invalid unlike payload."}, status=400)
+        Like.objects.filter(id=str(like_id)).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
     if payload_type in ("entry", "Entry"):
@@ -504,6 +561,8 @@ def inbox(request, author_serial):
         entry_id = payload.get("id")
         if not isinstance(author_data, dict) or not entry_id:
             return JsonResponse({"detail": "Invalid entry payload."}, status=400)
+
+        entry_fqid = str(entry_id).rstrip("/")
 
         remote_author = get_or_create_remote_author(author_data)
         if not remote_author:
@@ -513,7 +572,7 @@ def inbox(request, author_serial):
 
         # A delete notification arrives as visibility=DELETED
         if visibility == "DELETED":
-            Entry.objects.filter(fqid=str(entry_id)).update(is_deleted=True)
+            Entry.objects.filter(fqid=entry_fqid).update(is_deleted=True)
             return JsonResponse({"status": "ok"}, status=200)
 
         content_type = payload.get("contentType", "text/plain")
@@ -539,7 +598,7 @@ def inbox(request, author_serial):
             visibility = "PUBLIC"
 
         Entry.objects.update_or_create(
-            fqid=str(entry_id),
+            fqid=entry_fqid,
             defaults={
                 "author": remote_author,
                 "title": payload.get("title", "Untitled"),

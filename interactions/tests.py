@@ -131,8 +131,8 @@ class InteractionApiTests(TestCase):
         self.remote_node = RemoteNode.objects.create(
             display_name="Node A",
             api_base_url="https://node-a.example.com/api/",
-            outbound_username="commenter",
-            outbound_password="StrongPass123!",
+            username="node",
+            password="StrongPass123!",
             is_active=True,
         )
 
@@ -282,7 +282,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -312,9 +312,65 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "wrong-pass"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "wrong-pass"),
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_inbox_rejects_wrong_username(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        payload = {
+            "type": "comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "wrong user",
+            "contentType": "text/plain",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}/commented/wrong-user-1",
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("not-node", "StrongPass123!"),
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_inbox_receives_comment_type_capital_c(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        inbox_comment_id = (
+            f"http://testserver/api/authors/{self.entry_author.id}/commented/capital-c-1"
+        )
+        payload = {
+            "type": "Comment",
+            "author": {
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+                "host": "http://testserver/api/",
+                "displayName": self.entry_author.display_name,
+                "web": f"http://testserver/authors/{self.entry_author.id}",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "capital C type",
+            "contentType": "text/plain",
+            "id": inbox_comment_id,
+            "entry": self.entry_fqid,
+        }
+        response = self.client.post(
+            inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Comment.objects.filter(id=inbox_comment_id).exists())
 
     def test_inbox_rejects_non_registered_node_user(self):
         inbox_url = f"/api/authors/{self.author.id}/inbox"
@@ -338,7 +394,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("entryowner", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "not-a-node-password"),
         )
         self.assertEqual(response.status_code, 401)
 
@@ -465,13 +521,72 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Like.objects.filter(id=like_id).exists())
+
+    def test_inbox_unlike_deletes_like_by_id(self):
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        like_id = f"http://testserver/api/authors/{self.entry_author.id}/liked/inbox-like-del"
+        Like.objects.create(
+            id=like_id,
+            author_data={
+                "type": "author",
+                "id": f"http://testserver/api/authors/{self.entry_author.id}",
+            },
+            local_author=None,
+            object_fqid=self.entry_fqid,
+        )
+        self.assertTrue(Like.objects.filter(id=like_id).exists())
+
+        response = self.client.post(
+            inbox_url,
+            data={"type": "unlike", "id": like_id},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+        self.assertFalse(Like.objects.filter(id=like_id).exists())
+
+    def test_inbox_like_deduplicates_same_author_and_object(self):
+        """New like from same author on same object removes previous inbox like rows."""
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        author_snap = {
+            "type": "author",
+            "id": f"http://testserver/api/authors/{self.entry_author.id}",
+            "host": "http://testserver/api/",
+            "displayName": self.entry_author.display_name,
+            "web": f"http://testserver/authors/{self.entry_author.id}",
+            "github": "",
+            "profileImage": "",
+        }
+        like_id_old = f"http://testserver/api/authors/{self.entry_author.id}/liked/old-like"
+        like_id_new = f"http://testserver/api/authors/{self.entry_author.id}/liked/new-like"
+
+        for payload in (
+            {"type": "like", "author": author_snap, "id": like_id_old, "object": self.entry_fqid},
+            {"type": "like", "author": author_snap, "id": like_id_new, "object": self.entry_fqid},
+        ):
+            response = self.client.post(
+                inbox_url,
+                data=payload,
+                content_type="application/json",
+                HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(Like.objects.filter(id=like_id_old).exists())
+        self.assertTrue(Like.objects.filter(id=like_id_new).exists())
+        self.assertEqual(
+            Like.objects.filter(object_fqid=self.entry_fqid).count(),
+            1,
+        )
 
     def test_like_id_is_full_url_fqid(self):
         self._login_comment_author()
@@ -592,7 +707,7 @@ class InteractionApiTests(TestCase):
             inbox_url,
             data=payload,
             content_type="application/json",
-            HTTP_AUTHORIZATION=self._basic_auth_header("commenter", "StrongPass123!"),
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -600,6 +715,60 @@ class InteractionApiTests(TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Like.objects.filter(id=like_id).exists())
         self.assertTrue(Like.objects.filter(id=like_id, object_fqid=comment.id).exists())
+
+    def test_comment_likes_resolves_fqid_for_remote_comment_author(self):
+        """
+        Likes on a remote user's comment must be returned correctly even when the
+        comment author UUID differs from the entry author UUID.
+
+        Scenario: entry is on Node A; comment was posted by a Node B user (stored via
+        inbox). The comment_likes API is called with the comment author's UUID as
+        author_serial, NOT the entry author's UUID.  _comment_fqid_for_path must
+        find the comment by serial suffix regardless of the author mismatch.
+        """
+        remote_author = Author.objects.create(
+            user=None,
+            fqid="https://node-b.example.com/api/authors/cccccccc-0000-0000-0000-000000000001",
+            host="https://node-b.example.com/",
+            display_name="Remote B User",
+        )
+        comment_serial = "dddddddd-0000-0000-0000-000000000002"
+        comment_fqid = (
+            f"https://node-b.example.com/api/authors/"
+            f"cccccccc-0000-0000-0000-000000000001/commented/{comment_serial}"
+        )
+        entry_fqid = (
+            f"http://testserver/api/authors/{self.entry_author.id}/entries/{self.entry.id}"
+        )
+        Comment.objects.create(
+            id=comment_fqid,
+            author_data={"type": "author", "id": remote_author.fqid},
+            local_author=None,
+            comment="remote comment",
+            contentType="text/plain",
+            entry_fqid=entry_fqid,
+        )
+        like_fqid = (
+            f"http://testserver/api/authors/{self.entry_author.id}/liked/inbox-xnode-like"
+        )
+        Like.objects.create(
+            id=like_fqid,
+            author_data={"type": "author", "id": self.entry_author.fqid},
+            local_author=None,
+            object_fqid=comment_fqid,
+        )
+        # URL uses the COMMENT AUTHOR's UUID (not the entry author's UUID).
+        remote_author_uuid = "cccccccc-0000-0000-0000-000000000001"
+        url = (
+            f"/api/authors/{remote_author_uuid}/entries/{self.entry.id}"
+            f"/comments/{comment_serial}/likes"
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["type"], "likes")
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["src"][0]["id"], like_fqid)
 
 
 class UserStory50LikesVisibilityTests(TestCase):

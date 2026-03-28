@@ -361,7 +361,7 @@ Example comment collection response:
 
 **POST** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — create like on the entry or a provided `object` FQID (comment like). Session auth required. Returns `201` new, `200` if already liked.
 
-**DELETE** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — remove like on the entry or provided `object` FQID. Session auth required. Returns `204`.
+**DELETE** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — remove like on the entry or provided `object` FQID. Session auth required. Returns `204`. The server fans out an `unlike` inbox payload to remote entry owners or followers (same routing as `fan_out_like`) before deleting the local row.
 
 **GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/likes` — list likes on one entry. Supports `page` and `size`. No auth.
 
@@ -451,7 +451,7 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
 **To add a remote node:**
 
 1. Go to Django admin -> Remote nodes -> Add
-2. Enter the remote node's display name, API base URL (e.g. `https://teammate.herokuapp.com/api/`), and the outbound username/password your node uses when calling their API.
+2. Enter the remote node's display name, API base URL (e.g. `https://teammate.herokuapp.com/api/`), plus the **username** and **password** both nodes agreed on (same pair on each side's `RemoteNode` row for the other node).
 3. Check `is_active` to enable sharing (default on).
 
 **To stop sharing (US-58):** Delete the RemoteNode entry or uncheck `is_active`.
@@ -465,13 +465,12 @@ Remote nodes are managed through the Django admin panel at `/admin/nodes/remoten
   - only `RemoteNode` rows with `is_active=True` are eligible for fan-out.
   - toggling `is_active=False` disables sharing to that node without deleting the record.
 
-**Inbound authentication (US-59):** Inbox POST requests are accepted only when HTTP Basic Auth credentials match an **active** `RemoteNode` (`outbound_username` + `outbound_password`). Invalid credentials are rejected with `401`.
+**Inbound authentication (US-59):** Inbox POST requests are accepted only when the HTTP Basic Auth **username** and **password** match `RemoteNode.username` and `RemoteNode.password` on an **active** row. Invalid credentials are rejected with `401`.
 
 ### Node-to-node HTTP Basic Auth (US-60)
 
-- Node-to-node requests use HTTP Basic Auth with the username and password stored on each `RemoteNode`.
-- Outbound `GET` requests to remote node resources use the saved Basic Auth credentials.
-- Outbound `POST` requests to remote inboxes also use the same Basic Auth credentials.
+- Each node pair agrees on a **username** and **password** stored on both sides on the `RemoteNode` row that points at the other's `api_base_url`.
+- Outbound `GET` and `POST` use HTTP Basic Auth with that row's `username` and `password`.
 - The implementation uses the standard `Authorization: Basic ...` flow and does not require bearer tokens or token exchange.
 
 ### Inbox API — Entry, Follow, Delete (Part 3 additions)
@@ -553,6 +552,10 @@ When a local author creates, edits, or deletes an entry, the node automatically 
 - **Deletes (US-17):** send the entry with `visibility: "DELETED"` to the same recipients.
 - **Images (US-37):** image entries are sent with base64-encoded content (`image/png;base64` or `image/jpeg;base64`).
 
+When a local author **comments on**, **likes**, or **unlikes** a **remote** entry (or interacts with a comment on such an entry), the node POSTs the payload to that **remote entry author's** inbox (`fan_out_comment` / `fan_out_like` / `fan_out_unlike` in `nodes/outbound.py`), using the same `RemoteNode` credentials.
+
+When the target entry's author is **local**, comments, likes, and unlikes are **pushed to each eligible remote follower** (same recipient set as entry fan-out) so nodes that hold a copy of the entry stay in sync.
+
 Fan-out is triggered automatically after both API and browser entry operations.
 
 US-58 behavior detail:
@@ -563,7 +566,7 @@ US-58 behavior detail:
 US-59 behavior detail:
 
 - Inbox endpoints reject node-to-node requests when credentials do not match an active `RemoteNode`.
-- A regular local Django user that is not configured as a `RemoteNode` cannot authenticate node-to-node inbox requests.
+- Credentials that do not match any active `RemoteNode` username/password pair cannot authenticate inbox POSTs (no Django user fallback).
 
 US-61 behavior detail:
 
