@@ -13,7 +13,8 @@ from .models import RemoteNode
 
 logger = logging.getLogger(__name__)
 
-_UUID_IN_PATH = re.compile(r"/api/authors/([0-9a-fA-F-]{36})")
+# Accept any author serial (UUID, numeric, slug) for cross-team compatibility.
+_AUTHOR_IN_PATH = re.compile(r"/api/authors/([^/?#]+)")
 _ENTRY_SUFFIX = re.compile(r"/entries/([^/]+)\s*$")
 
 
@@ -35,8 +36,8 @@ def _entry_from_fqid(efqid):
     author = _author_for_fqid(author_fqid)
     if not author:
         return None
-    m_auth = _UUID_IN_PATH.search(normalized)
-    author_uuid_in_url = m_auth.group(1) if m_auth else None
+    m_auth = _AUTHOR_IN_PATH.search(normalized)
+    author_serial_in_url = m_auth.group(1) if m_auth else None
     try:
         entry_id = int(entry_tail)
     except (ValueError, TypeError):
@@ -45,8 +46,8 @@ def _entry_from_fqid(efqid):
         local_entry = Entry.objects.filter(id=entry_id, author=author).first()
         if local_entry is not None:
             return local_entry
-    if author_uuid_in_url:
-        author_suffix = f"/authors/{author_uuid_in_url}"
+    if author_serial_in_url:
+        author_suffix = f"/authors/{author_serial_in_url}"
         entry_suffix = f"/entries/{entry_tail}"
         return (
             Entry.objects.filter(
@@ -64,7 +65,7 @@ def _extract_author_fqid(fqid):
     if not fqid:
         return None
     text = str(fqid).strip()
-    m = _UUID_IN_PATH.search(text)
+    m = _AUTHOR_IN_PATH.search(text)
     if not m:
         return None
     return text[: m.end()].rstrip("/")

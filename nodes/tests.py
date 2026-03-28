@@ -259,6 +259,13 @@ class ExtractAuthorFqidTests(TestCase):
         self.assertIsNone(_extract_author_fqid(""))
         self.assertIsNone(_extract_author_fqid("not-a-url"))
 
+    def test_non_uuid_author_serial_supported(self):
+        fqid = "https://remote.example/api/authors/alice-team-b/commented/c1"
+        self.assertEqual(
+            _extract_author_fqid(fqid),
+            "https://remote.example/api/authors/alice-team-b",
+        )
+
 
 class FanOutCommentLikeTests(TestCase):
     """ fan_out_comment / fan_out_like POST to remote entry owner's inbox."""
