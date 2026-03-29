@@ -339,7 +339,7 @@ def follow_remote(request):
 
     from nodes.models import RemoteNode
     from nodes.http import post_to_inbox, get_remote_resource
-    from authors.models import get_or_create_remote_author
+    from authors.models import get_or_create_remote_author, normalize_remote_author
     from interactions.views import _author_payload
 
     # Derive the API base so we can match a configured RemoteNode.
@@ -360,6 +360,10 @@ def follow_remote(request):
         messages.error(request, "Could not fetch remote author profile.")
         return render(request, "follows/follow_remote.html")
 
+    # Normalize before storage and before embedding in outbound payload so
+    # that the "object" block in the follow request has a correct "web" URL
+    # (proper profile path, not a root URL or API URL).
+    author_data = normalize_remote_author(author_data)
     remote_author = get_or_create_remote_author(author_data)
     current = _current_author(request)
 

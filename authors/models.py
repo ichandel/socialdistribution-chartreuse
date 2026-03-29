@@ -100,6 +100,24 @@ class Author(models.Model):
         super().save(*args, **kwargs)
 
 
+def _derive_web_from_id(author_id):
+    """Derive the canonical HTML profile URL from an author FQID.
+
+    Spec example: id   = http://nodebbbb/api/authors/222
+                  web  = http://nodebbbb/authors/222
+
+    Strips ``/api`` from the path segment so the profile URL has no ``/api/``
+    component.  Returns an empty string if the id does not match the expected
+    ``/api/authors/{serial}`` pattern.
+    """
+    if not author_id:
+        return ""
+    # Replace the first occurrence of /api/authors/ with /authors/
+    if "/api/authors/" in author_id:
+        return author_id.replace("/api/authors/", "/authors/", 1).rstrip("/")
+    return ""
+
+
 def normalize_remote_author(author_data):
     """Return a normalized copy of a remote author dict for interop with non-spec nodes.
 
@@ -111,17 +129,22 @@ def normalize_remote_author(author_data):
     - ``profileImage: null`` → ``""``  (coerce null to empty string)
     - ``github: null``    → ``""``
     - ``host`` missing trailing slash  → add it  (spec: "https://host/api/")
+    - ``web`` is a root URL or missing → derive from ``id``  (spec: "host/authors/{id}")
     """
     if not isinstance(author_data, dict):
         return author_data
 
     d = dict(author_data)
 
-    # Field-name aliases
+    # Field-name aliases (cover common deviations from the spec)
     if not d.get("web") and d.get("url"):
         d["web"] = d["url"]
+    if not d.get("web") and d.get("page"):
+        d["web"] = d["page"]
     if not d.get("displayName") and d.get("name"):
         d["displayName"] = d["name"]
+    if not d.get("displayName") and d.get("display_name"):
+        d["displayName"] = d["display_name"]
 
     # Null coercions (JSON null → empty string for optional string fields)
     for field in ("profileImage", "github", "web", "host"):
@@ -131,6 +154,15 @@ def normalize_remote_author(author_data):
     # Ensure host ends with "/"
     if d.get("host") and not d["host"].endswith("/"):
         d["host"] = d["host"] + "/"
+
+    # Correct web if it does not contain "/authors/" — i.e. it is a root URL
+    # or the author API URL (same as id).  Derive the proper HTML profile path
+    # from id instead.
+    web = d.get("web", "")
+    if not web or "/authors/" not in web:
+        derived = _derive_web_from_id(d.get("id", ""))
+        if derived:
+            d["web"] = derived
 
     return d
 

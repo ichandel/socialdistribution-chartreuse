@@ -81,8 +81,9 @@ def _author_for_fqid(author_fqid):
 
 
 def _build_author_data(author):
+    from authors.models import _derive_web_from_id
+
     if author.user_id:
-        # Local author: build canonical URLs from deployment base URL when set.
         base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or author.host
         base_url = base_url.rstrip("/")
         author_id = f"{base_url}/api/authors/{author.id}"
@@ -94,7 +95,7 @@ def _build_author_data(author):
     else:
         author_id = author.fqid
         author_host = author.host
-        author_web = author.page
+        author_web = author.page or _derive_web_from_id(author.fqid)
         profile_image = ""
     return {
         "type": "author",
@@ -255,8 +256,8 @@ def _author_json_with_type(author_data):
 
 def _comment_payload(comment_obj):
     entry_fqid = str(comment_obj.entry_fqid).rstrip("/")
-    # Reference: comment `web` points at the entry page (HTML).
     entry_web = entry_fqid.replace("/api/", "/", 1)
+    cid = str(comment_obj.id).rstrip("/")
     return {
         "type": "comment",
         "id": comment_obj.id,
@@ -266,6 +267,15 @@ def _comment_payload(comment_obj):
         "published": comment_obj.published.isoformat(),
         "entry": entry_fqid,
         "web": entry_web,
+        "likes": {
+            "type": "likes",
+            "id": f"{cid}/likes",
+            "web": f"{cid.replace('/api/', '/', 1)}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": 0,
+            "src": [],
+        },
     }
 
 

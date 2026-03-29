@@ -22,6 +22,8 @@ def healthcheck(_request):
 
 def _author_to_json(request, author):
     """Build the API JSON object for one author. Used by author_detail and author_list."""
+    from .models import _derive_web_from_id
+
     profile_image_url = ""
     if author.has_profile_image:
         profile_image_url = request.build_absolute_uri(
@@ -34,7 +36,7 @@ def _author_to_json(request, author):
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": profile_image_url,
-        "web": author.page,
+        "web": author.page or _derive_web_from_id(author.fqid),
     }
 
 

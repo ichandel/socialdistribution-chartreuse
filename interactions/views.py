@@ -166,13 +166,13 @@ def _entry_web_for_path(request, author_serial, entry_serial):
 
 
 def _author_payload(request, author):
+    from authors.models import _derive_web_from_id
+
     profile_image = ""
     if author.has_profile_image:
         profile_image = request.build_absolute_uri(
             reverse("author-profile-image", args=[author.id])
         )
-    # Keep ID stable from stored FQID; host/web can still reflect runtime host
-    # for local authors if needed.
     if author.user_id:
         author_id = author.fqid
         author_host = _api_base(request)
@@ -180,15 +180,15 @@ def _author_payload(request, author):
     else:
         author_id = author.fqid
         author_host = author.host
-        author_web = author.page
+        author_web = author.page or _derive_web_from_id(author.fqid)
     return {
         "type": "author",
         "id": author_id,
         "host": author_host,
         "displayName": author.display_name,
-        "web": author_web,
         "github": author.github or "",
         "profileImage": profile_image,
+        "web": author_web,
     }
 
 
@@ -580,21 +580,28 @@ def _log_inbound(request, payload, response_status):
 
 
 def _normalize_inbox_payload(payload):
-    """Normalize an inbound inbox payload in-place for interop with non-spec nodes.
+    """Normalize an inbound inbox payload for interop with non-spec nodes.
 
-    Applies ``normalize_remote_author`` to every embedded author dict so all
-    type handlers receive canonical field names regardless of what the remote
-    node actually sent.
+    Applies ``normalize_remote_author`` to every embedded author dict and
+    normalizes common field-name aliases so type handlers receive a canonical
+    shape regardless of what the remote node actually sent.
     """
     from authors.models import normalize_remote_author
 
     if not isinstance(payload, dict):
         return payload
 
+    # Normalize nested author dicts (actor, object, author).
     for key in ("author", "actor", "object"):
         val = payload.get(key)
-        if isinstance(val, dict) and val.get("type") == "author":
-            payload[key] = normalize_remote_author(val)
+        if isinstance(val, dict):
+            ptype = (val.get("type") or "").strip().lower()
+            if ptype == "author" or key in ("actor",):
+                payload[key] = normalize_remote_author(val)
+
+    # Accept "source" as alias for "actor" (rare deviation).
+    if "actor" not in payload and "source" in payload:
+        payload["actor"] = payload["source"]
 
     return payload
 
@@ -602,16 +609,20 @@ def _normalize_inbox_payload(payload):
 def _inbox_handle(request, author_serial, payload):
     """Process a validated inbox payload; returns a JsonResponse."""
     payload = _normalize_inbox_payload(payload)
-    payload_type = payload.get("type")
+    payload_type = (payload.get("type") or "").strip().lower()
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
 
-    if payload_type in ("comment", "Comment"):
+    # Accept "post" as an alias for "entry" (common cross-team deviation).
+    if payload_type == "post":
+        payload_type = "entry"
+
+    if payload_type == "comment":
         author_data = payload.get("author")
         comment_id = payload.get("id")
-        comment_text = payload.get("comment")
-        entry_fqid = payload.get("entry")
-        content_type = payload.get("contentType") or "text/plain"
+        comment_text = payload.get("comment") or payload.get("text") or payload.get("content")
+        entry_fqid = payload.get("entry") or payload.get("object")
+        content_type = payload.get("contentType") or payload.get("content_type") or "text/plain"
         if not isinstance(author_data, dict) or not comment_id or not comment_text or not entry_fqid:
             return JsonResponse({"detail": "Invalid comment payload."}, status=400)
 
@@ -630,7 +641,7 @@ def _inbox_handle(request, author_serial, payload):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ["like", "Like"]:
+    if payload_type == "like":
         author_data = payload.get("author")
         like_id = payload.get("id")
         object_fqid = payload.get("object")
@@ -658,14 +669,14 @@ def _inbox_handle(request, author_serial, payload):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("unlike", "Unlike"):
+    if payload_type == "unlike":
         like_id = payload.get("id")
         if not like_id:
             return JsonResponse({"detail": "Invalid unlike payload."}, status=400)
         Like.objects.filter(id=str(like_id)).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("entry", "Entry"):
+    if payload_type == "entry":
         author_data = payload.get("author")
         entry_id = payload.get("id")
         if not isinstance(author_data, dict) or not entry_id:
@@ -722,11 +733,16 @@ def _inbox_handle(request, author_serial, payload):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("follow", "Follow"):
+    if payload_type == "follow":
         actor_data = payload.get("actor")
         object_data = payload.get("object")
-        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+        if not isinstance(actor_data, dict):
             return JsonResponse({"detail": "Invalid follow payload."}, status=400)
+        # Some groups send "object" as a plain URL string instead of a dict.
+        # We only need the actor to create the follow; the local author is
+        # already identified by the inbox URL path.
+        if isinstance(object_data, str):
+            object_data = {"type": "author", "id": object_data}
 
         local_author = Author.objects.filter(id=author_serial).first()
         if not local_author:
@@ -736,9 +752,6 @@ def _inbox_handle(request, author_serial, payload):
         if not remote_actor:
             return JsonResponse({"detail": "Could not resolve actor."}, status=400)
 
-        # Use update_or_create so that a re-sent follow (e.g. after deny, or
-        # from a fresh deployment) resets the status to PENDING rather than
-        # silently returning the stale row.
         FollowRequest.objects.update_or_create(
             actor=remote_actor,
             object=local_author,
@@ -746,11 +759,13 @@ def _inbox_handle(request, author_serial, payload):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("unfollow", "Unfollow"):
+    if payload_type == "unfollow":
         actor_data = payload.get("actor")
         object_data = payload.get("object")
-        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+        if not isinstance(actor_data, dict):
             return JsonResponse({"detail": "Invalid unfollow payload."}, status=400)
+        if isinstance(object_data, str):
+            object_data = {"type": "author", "id": object_data}
 
         local_author = Author.objects.filter(id=author_serial).first()
         if not local_author:

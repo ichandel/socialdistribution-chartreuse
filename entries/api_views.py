@@ -13,6 +13,8 @@ from .models import Entry
 
 
 def _author_payload(request, author):
+    from authors.models import _derive_web_from_id
+
     profile_image = ""
     if author.has_profile_image:
         profile_image = request.build_absolute_uri(
@@ -25,7 +27,7 @@ def _author_payload(request, author):
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": profile_image,
-        "web": author.page,
+        "web": author.page or _derive_web_from_id(author.fqid),
     }
 
 
