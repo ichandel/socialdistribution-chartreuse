@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 
 def _contains_array(value):
@@ -28,7 +29,7 @@ class Comment(models.Model):
     )
     comment = models.TextField()
     contentType = models.CharField(max_length=50, default="text/plain")
-    published = models.DateTimeField(auto_now_add=True)
+    published = models.DateTimeField(default=timezone.now)
     entry_fqid = models.CharField(max_length=500)
 
     class Meta:
@@ -58,7 +59,7 @@ class Like(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
     )
-    published = models.DateTimeField(auto_now_add=True)
+    published = models.DateTimeField(default=timezone.now)
     object_fqid = models.CharField(max_length=500)
 
     class Meta:

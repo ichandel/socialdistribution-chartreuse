@@ -1,6 +1,5 @@
 from datetime import timedelta
 from io import BytesIO
-from urllib.parse import urlparse
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -880,9 +879,13 @@ class EntryApiTests(TestCase):
         payload = response.json()
         self.assertEqual(payload["type"], "entry")
         self.assertTrue(payload["id"].startswith("http://127.0.0.1:8000/api/authors/"))
+        self.assertIn("web", payload)
         self.assertEqual(payload["author"]["id"], self.owner.fqid)
         self.assertEqual(payload["title"], "API post")
         self.assertEqual(payload["contentType"], "text/plain")
+        self.assertIn("comments", payload)
+        self.assertIn("likes", payload)
+        self.assertNotIn("image", payload)
         self.assertTrue(Entry.objects.filter(author=self.owner, title="API post").exists())
 
     def test_owner_can_create_image_entry_via_api_multipart_and_fetch_hosted_image(self):
@@ -914,13 +917,8 @@ class EntryApiTests(TestCase):
         self.assertEqual(response.status_code, 201)
         payload = response.json()
         self.assertEqual(payload["contentType"], "image/png")
-        image_url = payload.get("image", "")
-        self.assertTrue(image_url)
-
         entry = Entry.objects.get(author=self.owner, title="API hosted image")
-        self.assertIn(f"/entries/{entry.id}/image/", image_url)
-
-        image_response = self.client.get(urlparse(image_url).path)
+        image_response = self.client.get(reverse("entry-image", args=[entry.id]))
         self.assertEqual(image_response.status_code, 200)
         self.assertEqual(image_response["Content-Type"], "image/png")
 

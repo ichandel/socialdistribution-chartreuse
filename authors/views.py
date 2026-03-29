@@ -22,6 +22,8 @@ def healthcheck(_request):
 
 def _author_to_json(request, author):
     """Build the API JSON object for one author. Used by author_detail and author_list."""
+    from .models import _derive_web_from_id
+
     profile_image_url = ""
     if author.has_profile_image:
         profile_image_url = request.build_absolute_uri(
@@ -32,10 +34,9 @@ def _author_to_json(request, author):
         "id": author.fqid,
         "host": author.host,
         "displayName": author.display_name,
-        "description": author.description or "",
         "github": author.github or "",
         "profileImage": profile_image_url,
-        "page": author.page,
+        "web": author.page or _derive_web_from_id(author.fqid),
     }
 
 
@@ -221,9 +222,121 @@ def author_list(request):
 
 
 def author_list_page(request):
-    """Public page listing all authors on this node (US-16 community UI)."""
-    authors = Author.objects.all()
-    return render(request, "authors/list.html", {"authors": authors})
+    """Author search/browse page: local authors and remote node directories."""
+    from nodes.models import RemoteNode
+    from nodes.http import get_remote_resource
+    from follows.models import FollowRequest
+
+    q = request.GET.get("q", "").strip()
+    selected_node = request.GET.get("node", "local")
+
+    remote_nodes = list(
+        RemoteNode.objects.filter(is_active=True).order_by("display_name")
+    )
+
+    current_author = None
+    if request.user.is_authenticated:
+        current_author = Author.objects.filter(user=request.user).first()
+
+    authors_out = []
+    fetch_error = None
+
+    if selected_node == "local":
+        qs = Author.objects.filter(user__isnull=False)
+        if q:
+            qs = qs.filter(display_name__icontains=q)
+        for a in qs.order_by("display_name")[:100]:
+            authors_out.append(
+                {
+                    "display_name": a.display_name,
+                    "fqid": a.fqid,
+                    "local_id": str(a.id),
+                    "profile_url": None,
+                    "is_local": True,
+                    "follow_status": None,
+                    "is_self": bool(
+                        current_author and str(a.id) == str(current_author.id)
+                    ),
+                }
+            )
+    else:
+        node = next(
+            (n for n in remote_nodes if n.api_base_url == selected_node), None
+        )
+        if node:
+            url = node.api_base_url.rstrip("/") + "/authors/?size=100"
+            data = get_remote_resource(node, url)
+            if data and isinstance(data.get("authors"), list):
+                for a in data["authors"]:
+                    if not isinstance(a, dict):
+                        continue
+                    fqid = (a.get("id") or "").strip()
+                    if not fqid:
+                        continue
+                    dname = a.get("displayName") or "Unknown"
+                    if q and q.lower() not in dname.lower():
+                        continue
+                    authors_out.append(
+                        {
+                            "display_name": dname,
+                            "fqid": fqid,
+                            "local_id": None,
+                            "profile_url": a.get("page", "") or a.get("html", ""),
+                            "is_local": False,
+                            "follow_status": None,
+                            "is_self": False,
+                        }
+                    )
+            else:
+                fetch_error = (
+                    f"Could not fetch authors from {node.display_name}. "
+                    "Check that the node is reachable and credentials are correct."
+                )
+        else:
+            fetch_error = "Remote node not found or inactive."
+
+    # Annotate follow status for the logged-in user.
+    if current_author and authors_out:
+        remote_fqids = [
+            a["fqid"] for a in authors_out if not a["is_local"] and a["fqid"]
+        ]
+        fqid_to_local_id = {}
+        if remote_fqids:
+            fqid_to_local_id = {
+                str(a.fqid): str(a.id)
+                for a in Author.objects.filter(fqid__in=remote_fqids)
+            }
+        for a in authors_out:
+            if not a["is_local"] and a["fqid"] in fqid_to_local_id:
+                a["local_id"] = fqid_to_local_id[a["fqid"]]
+
+        object_ids = [
+            a["local_id"]
+            for a in authors_out
+            if a["local_id"] and not a["is_self"]
+        ]
+        if object_ids:
+            fr_map = {
+                str(fr.object_id): fr.status
+                for fr in FollowRequest.objects.filter(
+                    actor=current_author, object_id__in=object_ids
+                )
+            }
+            for a in authors_out:
+                if a["local_id"]:
+                    a["follow_status"] = fr_map.get(a["local_id"])
+
+    return render(
+        request,
+        "authors/list.html",
+        {
+            "authors_data": authors_out,
+            "remote_nodes": remote_nodes,
+            "selected_node": selected_node,
+            "q": q,
+            "fetch_error": fetch_error,
+        },
+    )
 
 
 # --- US-04: GitHub activity sync ---

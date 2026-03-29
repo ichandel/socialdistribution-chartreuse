@@ -81,34 +81,47 @@ def _author_for_fqid(author_fqid):
 
 
 def _build_author_data(author):
+    from authors.models import _derive_web_from_id
+
     if author.user_id:
-        # Local author: build canonical URLs from deployment base URL when set.
         base_url = os.getenv("BASE_URL") or os.getenv("NODE_BASE_URL") or author.host
         base_url = base_url.rstrip("/")
         author_id = f"{base_url}/api/authors/{author.id}"
         author_host = f"{base_url}/api/"
         author_web = f"{base_url}/authors/{author.id}"
+        profile_image = (
+            f"{base_url}/authors/{author.id}/image/" if author.has_profile_image else ""
+        )
     else:
         author_id = author.fqid
         author_host = author.host
-        author_web = author.page
+        author_web = author.page or _derive_web_from_id(author.fqid)
+        profile_image = ""
     return {
         "type": "author",
         "id": author_id,
         "host": author_host,
         "displayName": author.display_name,
         "github": author.github or "",
-        "profileImage": "",
+        "profileImage": profile_image,
         "web": author_web,
     }
 
 
 def _build_entry_payload(entry, override_visibility=None):
+    from interactions.models import Comment, Like
+
     author = entry.author
     author_data = _build_author_data(author)
-    entry_fqid = f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
+    entry_fqid = str(entry.fqid).rstrip("/") if entry.fqid else f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
+    # Assignment / reference: `web` is the human-facing HTML page for the entry.
+    entry_web = entry_fqid.replace("/api/", "/", 1)
     content = entry.content
     content_type = entry.content_type
+    comments_size = 5
+    likes_size = 50
+    comments_qs = Comment.objects.filter(entry_fqid=entry_fqid).order_by("-published")
+    likes_qs = Like.objects.filter(object_fqid=entry_fqid).order_by("-published")
 
     # US-37: embed base64 image data so remote nodes can render images
     if entry.image_data and entry.content_type in ("image/png", "image/jpeg"):
@@ -118,10 +131,29 @@ def _build_entry_payload(entry, override_visibility=None):
     return {
         "type": "entry",
         "id": entry_fqid,
+        "web": entry_web,
         "title": entry.title,
         "description": entry.title,
         "contentType": content_type,
         "content": content,
+        "comments": {
+            "type": "comments",
+            "web": entry_web,
+            "id": f"{entry_fqid}/comments",
+            "page_number": 1,
+            "size": comments_size,
+            "count": comments_qs.count(),
+            "src": [_comment_payload(c) for c in comments_qs[:comments_size]],
+        },
+        "likes": {
+            "type": "likes",
+            "web": entry_web,
+            "id": f"{entry_fqid}/likes",
+            "page_number": 1,
+            "size": likes_size,
+            "count": likes_qs.count(),
+            "src": [_like_payload(l, entry_fqid) for l in likes_qs[:likes_size]],
+        },
         "visibility": override_visibility or entry.visibility,
         "published": entry.published_at.isoformat(),
         "author": author_data,
@@ -213,14 +245,37 @@ def fan_out_unfollow(actor, remote_object):
     post_to_inbox(node, remote_object.fqid, payload)
 
 
+def _author_json_with_type(author_data):
+    """Ensure author snapshot includes type per assignment examples."""
+    if not isinstance(author_data, dict):
+        return author_data
+    out = dict(author_data)
+    out.setdefault("type", "author")
+    return out
+
+
 def _comment_payload(comment_obj):
+    entry_fqid = str(comment_obj.entry_fqid).rstrip("/")
+    entry_web = entry_fqid.replace("/api/", "/", 1)
+    cid = str(comment_obj.id).rstrip("/")
     return {
         "type": "comment",
         "id": comment_obj.id,
-        "author": comment_obj.author_data,
+        "author": _author_json_with_type(comment_obj.author_data),
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
-        "entry": str(comment_obj.entry_fqid).rstrip("/"),
+        "published": comment_obj.published.isoformat(),
+        "entry": entry_fqid,
+        "web": entry_web,
+        "likes": {
+            "type": "likes",
+            "id": f"{cid}/likes",
+            "web": f"{cid.replace('/api/', '/', 1)}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": 0,
+            "src": [],
+        },
     }
 
 
@@ -272,7 +327,8 @@ def _like_payload(like_obj, object_fqid):
     return {
         "type": "like",
         "id": like_obj.id,
-        "author": like_obj.author_data,
+        "author": _author_json_with_type(like_obj.author_data),
+        "published": like_obj.published.isoformat(),
         "object": object_fqid,
     }
 
@@ -281,7 +337,8 @@ def _unlike_payload(like_obj, object_fqid):
     return {
         "type": "unlike",
         "id": like_obj.id,
-        "author": like_obj.author_data,
+        "author": _author_json_with_type(like_obj.author_data),
+        "published": like_obj.published.isoformat(),
         "object": object_fqid,
     }
 

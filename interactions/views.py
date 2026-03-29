@@ -1,8 +1,10 @@
 import json
+import re
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
+from django.db.models import Q
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -16,6 +18,44 @@ from follows.models import FollowRequest, are_friends
 from nodes.services import authenticate_remote_node
 
 from .models import Comment, Like
+
+
+def _soft_delete_entries_matching_remote_fqid(entry_id_raw):
+    """Apply soft-delete to inbox-stored copies when the origin sends visibility=DELETED.
+
+    The spec requires re-sending deletes to prior recipients; matching must tolerate
+    minor FQID differences (trailing slash, http vs https) between the original push
+    and the delete notification.
+    """
+    primary = str(entry_id_raw).strip().rstrip("/")
+    candidates = {primary, primary + "/"}
+
+    def _flip_scheme(url):
+        if url.startswith("https://"):
+            return "http://" + url[8:]
+        if url.startswith("http://"):
+            return "https://" + url[7:]
+        return None
+
+    alt = _flip_scheme(primary)
+    if alt:
+        candidates.add(alt.rstrip("/"))
+        candidates.add(alt.rstrip("/") + "/")
+
+    updated = 0
+    for fq in candidates:
+        updated += Entry.objects.filter(fqid=fq).update(is_deleted=True)
+    if updated:
+        return updated
+
+    m = re.search(r"/api/authors/([^/]+)/entries/([^/]+)/?$", primary)
+    if m:
+        author_s, entry_tail = m.group(1), m.group(2)
+        suffix = f"/authors/{author_s}/entries/{entry_tail}"
+        updated = Entry.objects.filter(
+            Q(fqid__endswith=suffix) | Q(fqid__endswith=suffix + "/")
+        ).update(is_deleted=True)
+    return updated
 
 
 def _resolve_entry(author_serial, entry_serial):
@@ -126,13 +166,13 @@ def _entry_web_for_path(request, author_serial, entry_serial):
 
 
 def _author_payload(request, author):
+    from authors.models import _derive_web_from_id
+
     profile_image = ""
     if author.has_profile_image:
         profile_image = request.build_absolute_uri(
             reverse("author-profile-image", args=[author.id])
         )
-    # Keep ID stable from stored FQID; host/web can still reflect runtime host
-    # for local authors if needed.
     if author.user_id:
         author_id = author.fqid
         author_host = _api_base(request)
@@ -140,16 +180,25 @@ def _author_payload(request, author):
     else:
         author_id = author.fqid
         author_host = author.host
-        author_web = author.page
+        author_web = author.page or _derive_web_from_id(author.fqid)
     return {
         "type": "author",
         "id": author_id,
         "host": author_host,
         "displayName": author.display_name,
-        "web": author_web,
         "github": author.github or "",
         "profileImage": profile_image,
+        "web": author_web,
     }
+
+
+def _ensure_author_type(author_data):
+    """Assignment examples include type: author on nested author objects."""
+    if not isinstance(author_data, dict):
+        return author_data
+    out = dict(author_data)
+    out.setdefault("type", "author")
+    return out
 
 
 def _parse_json_body(request):
@@ -184,9 +233,10 @@ def _basic_auth_user(request):
 def _serialize_comment(comment_obj):
     entry_fqid = comment_obj.entry_fqid.rstrip("/")
     web = entry_fqid.replace("/api/", "/", 1)
+    cid = str(comment_obj.id).rstrip("/")
     return {
         "type": "comment",
-        "author": comment_obj.author_data,
+        "author": _ensure_author_type(comment_obj.author_data),
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
         "published": comment_obj.published.isoformat(),
@@ -195,6 +245,10 @@ def _serialize_comment(comment_obj):
         "web": web,
         "likes": {
             "type": "likes",
+            "id": f"{cid}/likes",
+            "web": f"{cid.replace('/api/', '/', 1)}/likes",
+            "page_number": 1,
+            "size": 50,
             "count": 0,
             "src": [],
         },
@@ -204,7 +258,7 @@ def _serialize_comment(comment_obj):
 def _serialize_like(like_obj):
     return {
         "type": "like",
-        "author": like_obj.author_data,
+        "author": _ensure_author_type(like_obj.author_data),
         "published": like_obj.published.isoformat(),
         "id": like_obj.id,
         "object": like_obj.object_fqid.rstrip("/"),
@@ -486,31 +540,93 @@ def liked_detail(request, author_serial, like_serial):
     return JsonResponse(_serialize_like(like_obj))
 
 
-@csrf_exempt
-def inbox(request, author_serial):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
+def _log_inbound(request, payload, response_status):
+    """Write a RequestLog row for an inbound inbox call. Never raises."""
+    try:
+        from nodes.models import RequestLog
+        from nodes.services import authenticate_remote_node
 
-    auth_user = _basic_auth_user(request)
-    if not auth_user:
-        return JsonResponse({"detail": "Authentication required."}, status=401)
+        auth_header = request.headers.get("Authorization", "")
+        sender_url = ""
+        if auth_header.startswith("Basic "):
+            from base64 import b64decode as _b64
+            try:
+                decoded = _b64(auth_header.split(" ", 1)[1]).decode("utf-8")
+                username = decoded.split(":", 1)[0].strip()
+                node = authenticate_remote_node(username, "")
+                if node is None:
+                    # try matching by username only
+                    from nodes.models import RemoteNode
+                    node = RemoteNode.objects.filter(username=username, is_active=True).first()
+                if node:
+                    sender_url = node.api_base_url
+            except Exception:
+                pass
 
-    payload = _parse_json_body(request)
-    if payload is None:
-        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+        receiver_url = request.build_absolute_uri()
+        RequestLog.objects.create(
+            direction=RequestLog.DIRECTION_INBOUND,
+            method="POST",
+            sender_url=sender_url,
+            receiver_url=receiver_url,
+            payload=payload if isinstance(payload, (dict, list)) else None,
+            status=RequestLog.STATUS_SUCCESS if response_status < 400 else RequestLog.STATUS_FAILURE,
+            http_status_code=response_status,
+            error_detail="",
+        )
+    except Exception as exc:
+        import logging as _logging
+        _logging.getLogger(__name__).warning("Inbound RequestLog write failed: %s", exc)
 
-    payload_type = payload.get("type")
+
+def _normalize_inbox_payload(payload):
+    """Normalize an inbound inbox payload for interop with non-spec nodes.
+
+    Applies ``normalize_remote_author`` to every embedded author dict and
+    normalizes common field-name aliases so type handlers receive a canonical
+    shape regardless of what the remote node actually sent.
+    """
+    from authors.models import normalize_remote_author
+
+    if not isinstance(payload, dict):
+        return payload
+
+    # Normalize nested author dicts (actor, object, author).
+    for key in ("author", "actor", "object"):
+        val = payload.get(key)
+        if isinstance(val, dict):
+            ptype = (val.get("type") or "").strip().lower()
+            if ptype == "author" or key in ("actor",):
+                payload[key] = normalize_remote_author(val)
+
+    # Accept "source" as alias for "actor" (rare deviation).
+    if "actor" not in payload and "source" in payload:
+        payload["actor"] = payload["source"]
+
+    return payload
+
+
+def _inbox_handle(request, author_serial, payload):
+    """Process a validated inbox payload; returns a JsonResponse."""
+    payload = _normalize_inbox_payload(payload)
+    payload_type = (payload.get("type") or "").strip().lower()
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
 
-    if payload_type in ("comment", "Comment"):
+    # Accept "post" as an alias for "entry" (common cross-team deviation).
+    if payload_type == "post":
+        payload_type = "entry"
+
+    if payload_type == "comment":
         author_data = payload.get("author")
         comment_id = payload.get("id")
-        comment_text = payload.get("comment")
-        entry_fqid = payload.get("entry")
-        content_type = payload.get("contentType") or "text/plain"
+        comment_text = payload.get("comment") or payload.get("text") or payload.get("content")
+        entry_fqid = payload.get("entry") or payload.get("object")
+        content_type = payload.get("contentType") or payload.get("content_type") or "text/plain"
         if not isinstance(author_data, dict) or not comment_id or not comment_text or not entry_fqid:
             return JsonResponse({"detail": "Invalid comment payload."}, status=400)
+
+        published = parse_datetime(payload.get("published", "")) or timezone.now()
 
         Comment.objects.update_or_create(
             id=str(comment_id),
@@ -520,11 +636,12 @@ def inbox(request, author_serial):
                 "comment": str(comment_text),
                 "contentType": str(content_type),
                 "entry_fqid": str(entry_fqid).rstrip("/"),
+                "published": published,
             },
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ["like", "Like"]:
+    if payload_type == "like":
         author_data = payload.get("author")
         like_id = payload.get("id")
         object_fqid = payload.get("object")
@@ -539,24 +656,27 @@ def inbox(request, author_serial):
                 object_fqid=clean_fqid,
             ).exclude(id=str(like_id)).delete()
 
+        published = parse_datetime(payload.get("published", "")) or timezone.now()
+
         Like.objects.update_or_create(
             id=str(like_id),
             defaults={
                 "author_data": author_data,
                 "local_author": None,
                 "object_fqid": clean_fqid,
+                "published": published,
             },
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("unlike", "Unlike"):
+    if payload_type == "unlike":
         like_id = payload.get("id")
         if not like_id:
             return JsonResponse({"detail": "Invalid unlike payload."}, status=400)
         Like.objects.filter(id=str(like_id)).delete()
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("entry", "Entry"):
+    if payload_type == "entry":
         author_data = payload.get("author")
         entry_id = payload.get("id")
         if not isinstance(author_data, dict) or not entry_id:
@@ -572,7 +692,7 @@ def inbox(request, author_serial):
 
         # A delete notification arrives as visibility=DELETED
         if visibility == "DELETED":
-            Entry.objects.filter(fqid=entry_fqid).update(is_deleted=True)
+            _soft_delete_entries_matching_remote_fqid(entry_fqid)
             return JsonResponse({"status": "ok"}, status=200)
 
         content_type = payload.get("contentType", "text/plain")
@@ -613,11 +733,16 @@ def inbox(request, author_serial):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("follow", "Follow"):
+    if payload_type == "follow":
         actor_data = payload.get("actor")
         object_data = payload.get("object")
-        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+        if not isinstance(actor_data, dict):
             return JsonResponse({"detail": "Invalid follow payload."}, status=400)
+        # Some groups send "object" as a plain URL string instead of a dict.
+        # We only need the actor to create the follow; the local author is
+        # already identified by the inbox URL path.
+        if isinstance(object_data, str):
+            object_data = {"type": "author", "id": object_data}
 
         local_author = Author.objects.filter(id=author_serial).first()
         if not local_author:
@@ -627,9 +752,6 @@ def inbox(request, author_serial):
         if not remote_actor:
             return JsonResponse({"detail": "Could not resolve actor."}, status=400)
 
-        # Use update_or_create so that a re-sent follow (e.g. after deny, or
-        # from a fresh deployment) resets the status to PENDING rather than
-        # silently returning the stale row.
         FollowRequest.objects.update_or_create(
             actor=remote_actor,
             object=local_author,
@@ -637,11 +759,13 @@ def inbox(request, author_serial):
         )
         return JsonResponse({"status": "ok"}, status=200)
 
-    if payload_type in ("unfollow", "Unfollow"):
+    if payload_type == "unfollow":
         actor_data = payload.get("actor")
         object_data = payload.get("object")
-        if not isinstance(actor_data, dict) or not isinstance(object_data, dict):
+        if not isinstance(actor_data, dict):
             return JsonResponse({"detail": "Invalid unfollow payload."}, status=400)
+        if isinstance(object_data, str):
+            object_data = {"type": "author", "id": object_data}
 
         local_author = Author.objects.filter(id=author_serial).first()
         if not local_author:
@@ -658,3 +782,23 @@ def inbox(request, author_serial):
         return JsonResponse({"status": "ok"}, status=200)
 
     return JsonResponse({"detail": "Invalid type."}, status=400)
+
+
+@csrf_exempt
+def inbox(request, author_serial):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    auth_user = _basic_auth_user(request)
+    if not auth_user:
+        _log_inbound(request, None, 401)
+        return JsonResponse({"detail": "Authentication required."}, status=401)
+
+    payload = _parse_json_body(request)
+    if payload is None:
+        _log_inbound(request, None, 400)
+        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+
+    response = _inbox_handle(request, author_serial, payload)
+    _log_inbound(request, payload, response.status_code)
+    return response

@@ -343,6 +343,8 @@ Example response:
 
 **POST** `/api/authors/{AUTHOR_SERIAL}/inbox` (type `"comment"`) — receive comment object through inbox. HTTP Basic Auth required.
 
+Inbound comment bodies follow the course examples: `type`, `author` (full author object, including `type: "author"`), `comment`, `contentType`, `published` (ISO 8601, optional — defaults to now), `id`, `entry` (entry FQID). Outbound fan-out sends the same shape (plus `web`, the HTML entry page URL derived from the entry FQID).
+
 Example comment collection response:
 
 ```json
@@ -372,6 +374,8 @@ Example comment collection response:
 **GET** `/api/authors/{AUTHOR_SERIAL}/entries/{ENTRY_SERIAL}/comments/{COMMENT_SERIAL}/likes` — list likes on one comment. Supports `page` and `size`. No auth.
 
 **POST** `/api/authors/{AUTHOR_SERIAL}/inbox` (type `"like"` or `"Like"`) — receive like object through inbox. HTTP Basic Auth required.
+
+Like bodies follow the examples: `type`, `author` (`type: "author"`), `published` (optional), `id`, `object` (FQID of the liked entry or comment). Outbound fan-out includes `published`. Stale likes from the same `author.id` on the same `object` are removed before upsert.
 
 Example like object response:
 

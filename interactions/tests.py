@@ -290,6 +290,61 @@ class InteractionApiTests(TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertTrue(Comment.objects.filter(id=inbox_comment_id).exists())
 
+    def _remote_author_snapshot(self, author_fqid):
+        return {
+            "type": "author",
+            "id": author_fqid,
+            "host": "https://node-a.example.com/api/",
+            "displayName": "Remote Author",
+            "web": "https://node-a.example.com/authors/ra",
+            "github": "",
+            "profileImage": "",
+        }
+
+    def test_inbox_delete_soft_deletes_entry_when_scheme_differs(self):
+        """DELETED must match inbox copy even if http vs https differs from the original push."""
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        ra = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        ee = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        stored_fqid = f"http://node-a.example.com/api/authors/{ra}/entries/{ee}"
+        author_fqid = f"http://node-a.example.com/api/authors/{ra}"
+        push_payload = {
+            "type": "entry",
+            "id": stored_fqid,
+            "author": self._remote_author_snapshot(author_fqid),
+            "title": "Remote post",
+            "content": "body",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "published": "2020-01-01T00:00:00Z",
+        }
+        r1 = self.client.post(
+            inbox_url,
+            data=push_payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+        self.assertEqual(r1.status_code, 200)
+        entry = Entry.objects.get(fqid=stored_fqid)
+        self.assertFalse(entry.is_deleted)
+
+        delete_fqid = f"https://node-a.example.com/api/authors/{ra}/entries/{ee}"
+        del_payload = {
+            "type": "entry",
+            "id": delete_fqid,
+            "author": self._remote_author_snapshot(author_fqid),
+            "visibility": "DELETED",
+        }
+        r2 = self.client.post(
+            inbox_url,
+            data=del_payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+        self.assertEqual(r2.status_code, 200)
+        entry.refresh_from_db()
+        self.assertTrue(entry.is_deleted)
+
     def test_inbox_rejects_invalid_node_credentials(self):
         inbox_url = f"/api/authors/{self.author.id}/inbox"
         payload = {
