@@ -11,6 +11,9 @@ from .views import (
     liked_detail,
 )
 
+# Register both with and without trailing slash so remote nodes sending either
+# variant are handled without relying on APPEND_SLASH (which does not redirect
+# POST requests in many Django versions).
 urlpatterns = [
     path(
         "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments",
@@ -18,9 +21,17 @@ urlpatterns = [
         name="entry-comments",
     ),
     path(
+        "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments/",
+        entry_comments,
+    ),
+    path(
         "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments/<str:comment_serial>/likes",
         comment_likes,
         name="comment-likes",
+    ),
+    path(
+        "authors/<uuid:author_serial>/entries/<str:entry_serial>/comments/<str:comment_serial>/likes/",
+        comment_likes,
     ),
     path(
         "authors/<uuid:author_serial>/entries/<str:entry_serial>/likes",
@@ -28,9 +39,17 @@ urlpatterns = [
         name="entry-likes",
     ),
     path(
+        "authors/<uuid:author_serial>/entries/<str:entry_serial>/likes/",
+        entry_likes,
+    ),
+    path(
         "authors/<uuid:author_serial>/commented",
         commented_collection,
         name="commented-collection",
+    ),
+    path(
+        "authors/<uuid:author_serial>/commented/",
+        commented_collection,
     ),
     path(
         "authors/<uuid:author_serial>/commented/<str:comment_serial>",
@@ -38,9 +57,17 @@ urlpatterns = [
         name="commented-detail",
     ),
     path(
+        "authors/<uuid:author_serial>/commented/<str:comment_serial>/",
+        commented_detail,
+    ),
+    path(
         "authors/<uuid:author_serial>/liked",
         liked_collection,
         name="liked-collection",
+    ),
+    path(
+        "authors/<uuid:author_serial>/liked/",
+        liked_collection,
     ),
     path(
         "authors/<uuid:author_serial>/liked/<str:like_serial>",
@@ -48,8 +75,16 @@ urlpatterns = [
         name="liked-detail",
     ),
     path(
+        "authors/<uuid:author_serial>/liked/<str:like_serial>/",
+        liked_detail,
+    ),
+    path(
         "authors/<uuid:author_serial>/inbox",
         inbox,
         name="author-inbox",
+    ),
+    path(
+        "authors/<uuid:author_serial>/inbox/",
+        inbox,
     ),
 ]
