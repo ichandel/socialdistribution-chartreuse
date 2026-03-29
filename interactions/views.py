@@ -540,19 +540,47 @@ def liked_detail(request, author_serial, like_serial):
     return JsonResponse(_serialize_like(like_obj))
 
 
-@csrf_exempt
-def inbox(request, author_serial):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
+def _log_inbound(request, payload, response_status):
+    """Write a RequestLog row for an inbound inbox call. Never raises."""
+    try:
+        from nodes.models import RequestLog
+        from nodes.services import authenticate_remote_node
 
-    auth_user = _basic_auth_user(request)
-    if not auth_user:
-        return JsonResponse({"detail": "Authentication required."}, status=401)
+        auth_header = request.headers.get("Authorization", "")
+        sender_url = ""
+        if auth_header.startswith("Basic "):
+            from base64 import b64decode as _b64
+            try:
+                decoded = _b64(auth_header.split(" ", 1)[1]).decode("utf-8")
+                username = decoded.split(":", 1)[0].strip()
+                node = authenticate_remote_node(username, "")
+                if node is None:
+                    # try matching by username only
+                    from nodes.models import RemoteNode
+                    node = RemoteNode.objects.filter(username=username, is_active=True).first()
+                if node:
+                    sender_url = node.api_base_url
+            except Exception:
+                pass
 
-    payload = _parse_json_body(request)
-    if payload is None:
-        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+        receiver_url = request.build_absolute_uri()
+        RequestLog.objects.create(
+            direction=RequestLog.DIRECTION_INBOUND,
+            method="POST",
+            sender_url=sender_url,
+            receiver_url=receiver_url,
+            payload=payload if isinstance(payload, (dict, list)) else None,
+            status=RequestLog.STATUS_SUCCESS if response_status < 400 else RequestLog.STATUS_FAILURE,
+            http_status_code=response_status,
+            error_detail="",
+        )
+    except Exception as exc:
+        import logging as _logging
+        _logging.getLogger(__name__).warning("Inbound RequestLog write failed: %s", exc)
 
+
+def _inbox_handle(request, author_serial, payload):
+    """Process a validated inbox payload; returns a JsonResponse."""
     payload_type = payload.get("type")
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
@@ -718,3 +746,23 @@ def inbox(request, author_serial):
         return JsonResponse({"status": "ok"}, status=200)
 
     return JsonResponse({"detail": "Invalid type."}, status=400)
+
+
+@csrf_exempt
+def inbox(request, author_serial):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    auth_user = _basic_auth_user(request)
+    if not auth_user:
+        _log_inbound(request, None, 401)
+        return JsonResponse({"detail": "Authentication required."}, status=401)
+
+    payload = _parse_json_body(request)
+    if payload is None:
+        _log_inbound(request, None, 400)
+        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+
+    response = _inbox_handle(request, author_serial, payload)
+    _log_inbound(request, payload, response.status_code)
+    return response
