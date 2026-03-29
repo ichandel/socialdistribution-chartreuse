@@ -347,6 +347,21 @@ def commented_collection(request, author_serial):
                 {"detail": "Field 'entry' (entry FQID) is required."},
                 status=400,
             )
+        entry_fqid = entry_fqid.rstrip("/")
+
+        # Prevent "ghost comments" on FRIENDS-only entries by enforcing the same
+        # visibility rules used when listing comments.
+        entry_obj = Entry.objects.filter(fqid=entry_fqid).select_related("author").first()
+        if entry_obj is None:
+            entry_obj = Entry.objects.filter(fqid=entry_fqid + "/").select_related("author").first()
+        if entry_obj is None:
+            m = re.search(r"/api/authors/([^/]+)/entries/([^/]+)/?$", entry_fqid)
+            if m:
+                entry_obj = _resolve_entry(m.group(1), m.group(2))
+        if entry_obj is None:
+            return JsonResponse({"detail": "Entry not found."}, status=404)
+        if not _can_view_entry(entry_obj, local_author):
+            return JsonResponse({"detail": "Not allowed to comment on this entry."}, status=403)
 
         content_type = (payload.get("contentType") or "text/plain").strip() or "text/plain"
         comment_serial = str(uuid.uuid4())
@@ -357,7 +372,7 @@ def commented_collection(request, author_serial):
             local_author=local_author,
             comment=comment_text,
             contentType=content_type,
-            entry_fqid=entry_fqid.rstrip("/"),
+            entry_fqid=entry_fqid,
         )
         from nodes.outbound import fan_out_comment
 
