@@ -579,8 +579,29 @@ def _log_inbound(request, payload, response_status):
         _logging.getLogger(__name__).warning("Inbound RequestLog write failed: %s", exc)
 
 
+def _normalize_inbox_payload(payload):
+    """Normalize an inbound inbox payload in-place for interop with non-spec nodes.
+
+    Applies ``normalize_remote_author`` to every embedded author dict so all
+    type handlers receive canonical field names regardless of what the remote
+    node actually sent.
+    """
+    from authors.models import normalize_remote_author
+
+    if not isinstance(payload, dict):
+        return payload
+
+    for key in ("author", "actor", "object"):
+        val = payload.get(key)
+        if isinstance(val, dict) and val.get("type") == "author":
+            payload[key] = normalize_remote_author(val)
+
+    return payload
+
+
 def _inbox_handle(request, author_serial, payload):
     """Process a validated inbox payload; returns a JsonResponse."""
+    payload = _normalize_inbox_payload(payload)
     payload_type = payload.get("type")
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)

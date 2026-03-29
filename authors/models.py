@@ -100,11 +100,49 @@ class Author(models.Model):
         super().save(*args, **kwargs)
 
 
+def normalize_remote_author(author_data):
+    """Return a normalized copy of a remote author dict for interop with non-spec nodes.
+
+    Applies field-name aliases and type coercions so our code only ever sees the
+    canonical shape regardless of what the remote node actually sent:
+
+    - ``url`` → ``web``  (some groups use "url" where the spec says "web")
+    - ``name`` → ``displayName``  (occasional alias)
+    - ``profileImage: null`` → ``""``  (coerce null to empty string)
+    - ``github: null``    → ``""``
+    - ``host`` missing trailing slash  → add it  (spec: "https://host/api/")
+    """
+    if not isinstance(author_data, dict):
+        return author_data
+
+    d = dict(author_data)
+
+    # Field-name aliases
+    if not d.get("web") and d.get("url"):
+        d["web"] = d["url"]
+    if not d.get("displayName") and d.get("name"):
+        d["displayName"] = d["name"]
+
+    # Null coercions (JSON null → empty string for optional string fields)
+    for field in ("profileImage", "github", "web", "host"):
+        if d.get(field) is None:
+            d[field] = ""
+
+    # Ensure host ends with "/"
+    if d.get("host") and not d["host"].endswith("/"):
+        d["host"] = d["host"] + "/"
+
+    return d
+
+
 def get_or_create_remote_author(author_data):
     """Upsert a proxy Author row for a remote author from their API JSON.
 
     Remote authors have user=None and are identified by their FQID.
+    Normalizes the incoming dict first so minor spec deviations from partner
+    nodes (e.g. ``url`` vs ``web``) are handled transparently.
     """
+    author_data = normalize_remote_author(author_data)
     fqid = (author_data.get("id") or "").strip()
     if not fqid:
         return None
