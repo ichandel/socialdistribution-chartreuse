@@ -359,7 +359,9 @@ class AuthorApiTests(TestCase):
         self.assertEqual(data["id"], author.fqid)
         self.assertEqual(data["displayName"], "Bob")
         self.assertEqual(data["host"], "http://127.0.0.1:8000/")
-        self.assertEqual(data["description"], "Building distributed apps.")
+        self.assertEqual(data["web"], author.page)
+        self.assertNotIn("page", data)
+        self.assertNotIn("description", data)
 
 
 class AuthorListApiTests(TestCase):
@@ -385,7 +387,8 @@ class AuthorListApiTests(TestCase):
             self.assertIn("id", item)
             self.assertIn("displayName", item)
             self.assertIn("host", item)
-            self.assertIn("page", item)
+            self.assertIn("web", item)
+            self.assertNotIn("page", item)
 
     def test_author_list_pagination(self):
         get_user_model().objects.create_user(username="p1", password="p")
@@ -479,7 +482,7 @@ class AuthorProfilePageTests(TestCase):
         get_user_model().objects.create_user(username="listuser", password="p")
         response = self.client.get(reverse("author-list-page"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Authors on this node")
+        self.assertContains(response, "Find Authors")
         self.assertContains(response, "listuser")
     def test_logged_in_author_can_edit_profile(self):
         from PIL import Image

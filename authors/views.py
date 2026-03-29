@@ -32,10 +32,9 @@ def _author_to_json(request, author):
         "id": author.fqid,
         "host": author.host,
         "displayName": author.display_name,
-        "description": author.description or "",
         "github": author.github or "",
         "profileImage": profile_image_url,
-        "page": author.page,
+        "web": author.page,
     }
 
 

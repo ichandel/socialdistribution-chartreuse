@@ -88,29 +88,39 @@ def _build_author_data(author):
         author_id = f"{base_url}/api/authors/{author.id}"
         author_host = f"{base_url}/api/"
         author_web = f"{base_url}/authors/{author.id}"
+        profile_image = (
+            f"{base_url}/authors/{author.id}/image/" if author.has_profile_image else ""
+        )
     else:
         author_id = author.fqid
         author_host = author.host
         author_web = author.page
+        profile_image = ""
     return {
         "type": "author",
         "id": author_id,
         "host": author_host,
         "displayName": author.display_name,
         "github": author.github or "",
-        "profileImage": "",
+        "profileImage": profile_image,
         "web": author_web,
     }
 
 
 def _build_entry_payload(entry, override_visibility=None):
+    from interactions.models import Comment, Like
+
     author = entry.author
     author_data = _build_author_data(author)
-    entry_fqid = f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
+    entry_fqid = str(entry.fqid).rstrip("/") if entry.fqid else f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
     # Assignment / reference: `web` is the human-facing HTML page for the entry.
     entry_web = entry_fqid.replace("/api/", "/", 1)
     content = entry.content
     content_type = entry.content_type
+    comments_size = 5
+    likes_size = 50
+    comments_qs = Comment.objects.filter(entry_fqid=entry_fqid).order_by("-published")
+    likes_qs = Like.objects.filter(object_fqid=entry_fqid).order_by("-published")
 
     # US-37: embed base64 image data so remote nodes can render images
     if entry.image_data and entry.content_type in ("image/png", "image/jpeg"):
@@ -125,6 +135,24 @@ def _build_entry_payload(entry, override_visibility=None):
         "description": entry.title,
         "contentType": content_type,
         "content": content,
+        "comments": {
+            "type": "comments",
+            "web": entry_web,
+            "id": f"{entry_fqid}/comments",
+            "page_number": 1,
+            "size": comments_size,
+            "count": comments_qs.count(),
+            "src": [_comment_payload(c) for c in comments_qs[:comments_size]],
+        },
+        "likes": {
+            "type": "likes",
+            "web": entry_web,
+            "id": f"{entry_fqid}/likes",
+            "page_number": 1,
+            "size": likes_size,
+            "count": likes_qs.count(),
+            "src": [_like_payload(l, entry_fqid) for l in likes_qs[:likes_size]],
+        },
         "visibility": override_visibility or entry.visibility,
         "published": entry.published_at.isoformat(),
         "author": author_data,

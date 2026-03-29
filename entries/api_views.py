@@ -25,7 +25,7 @@ def _author_payload(request, author):
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": profile_image,
-        "page": author.page,
+        "web": author.page,
     }
 
 
@@ -36,20 +36,44 @@ def _entry_fqid(entry):
 
 
 def _entry_payload(request, entry):
-    image_url = ""
-    if entry.has_image:
-        image_url = request.build_absolute_uri(reverse("entry-image", args=[entry.id]))
+    from interactions.models import Comment, Like
+    from interactions.views import _serialize_comment, _serialize_like
+
+    entry_fqid = _entry_fqid(entry)
+    entry_web = entry_fqid.replace("/api/", "/", 1)
+    comments_qs = Comment.objects.filter(entry_fqid=entry_fqid).order_by("-published")
+    likes_qs = Like.objects.filter(object_fqid=entry_fqid).order_by("-published")
+    comments_size = 5
+    likes_size = 50
     return {
         "type": "entry",
-        "id": _entry_fqid(entry),
+        "id": entry_fqid,
+        "web": entry_web,
         "author": _author_payload(request, entry.author),
         "title": entry.title,
         "description": entry.title,
         "contentType": entry.content_type,
         "content": entry.content,
-        "visibility": entry.visibility,
+        "comments": {
+            "type": "comments",
+            "web": entry_web,
+            "id": f"{entry_fqid}/comments",
+            "page_number": 1,
+            "size": comments_size,
+            "count": comments_qs.count(),
+            "src": [_serialize_comment(c) for c in comments_qs[:comments_size]],
+        },
+        "likes": {
+            "type": "likes",
+            "web": entry_web,
+            "id": f"{entry_fqid}/likes",
+            "page_number": 1,
+            "size": likes_size,
+            "count": likes_qs.count(),
+            "src": [_serialize_like(l) for l in likes_qs[:likes_size]],
+        },
         "published": entry.published_at.isoformat(),
-        "image": image_url,
+        "visibility": entry.visibility,
     }
 
 
@@ -128,7 +152,6 @@ def author_entries(request, author_id):
         return JsonResponse(
             {
                 "type": "entries",
-                "id": f"{author.fqid.rstrip('/')}/entries",
                 "page_number": 1,
                 "size": queryset.count(),
                 "count": queryset.count(),
