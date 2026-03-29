@@ -1,27 +1,184 @@
 {% extends "base.html" %}
 
-{% block title %}Authors{% endblock %}
+{% block title %}Find Authors{% endblock %}
 
 {% block content %}
-    <section class="card">
-        <h2 class="page-title">Authors on this node</h2>
-        {% if authors %}
-            <ul class="author-list">
-                {% for author in authors %}
-                    <li class="author-list-item">
-                        <a href="{% url 'author-profile-page' author.id %}">
-                            {% if author.has_profile_image %}
-                                <img class="avatar" src="{% url 'author-profile-image' author.id %}" alt="">
-                            {% else %}
-                                <span class="avatar avatar-fallback" aria-hidden="true">{{ author.display_name|first|upper }}</span>
-                            {% endif %}
-                            {{ author.display_name }}
-                        </a>
-                    </li>
+<section class="card">
+    <h2 class="page-title">Find Authors</h2>
+
+    <form method="get" action="" class="author-search-form">
+        <div class="search-row">
+            <input
+                type="search"
+                name="q"
+                id="q"
+                placeholder="Search by display name…"
+                value="{{ q }}"
+                autocomplete="off"
+                class="search-input"
+            >
+            <select name="node" id="node" class="node-select">
+                <option value="local" {% if selected_node == "local" %}selected{% endif %}>
+                    This node (local)
+                </option>
+                {% for node in remote_nodes %}
+                    <option value="{{ node.api_base_url }}"
+                        {% if selected_node == node.api_base_url %}selected{% endif %}>
+                        {{ node.display_name }}
+                    </option>
                 {% endfor %}
-            </ul>
-        {% else %}
-            <p class="muted">No authors yet.</p>
-        {% endif %}
-    </section>
+            </select>
+            <button type="submit">Search</button>
+        </div>
+    </form>
+
+    {% if fetch_error %}
+        <div class="error-box" style="margin-top:0.75rem;">{{ fetch_error }}</div>
+    {% endif %}
+
+    {% if authors_data %}
+        <ul class="author-list" style="margin-top:1rem;">
+            {% for author in authors_data %}
+                <li class="author-search-item">
+                    <div class="author-search-identity">
+                        <span class="avatar avatar-fallback avatar-sm" aria-hidden="true">
+                            {{ author.display_name|first|upper }}
+                        </span>
+                        <div class="author-search-meta">
+                            {% if author.is_local %}
+                                <a href="{% url 'author-profile-page' author.local_id %}">
+                                    {{ author.display_name }}
+                                </a>
+                            {% elif author.local_id %}
+                                <a href="{% url 'author-profile-page' author.local_id %}">
+                                    {{ author.display_name }}
+                                </a>
+                            {% elif author.profile_url %}
+                                <a href="{{ author.profile_url }}" target="_blank" rel="noopener">
+                                    {{ author.display_name }}
+                                </a>
+                            {% else %}
+                                <span>{{ author.display_name }}</span>
+                            {% endif %}
+                            {% if not author.is_local %}
+                                <span class="author-node-badge muted">remote</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="author-search-actions">
+                        {% if author.is_self %}
+                            <span class="muted">You</span>
+                        {% elif user.is_authenticated %}
+                            {% if author.follow_status == "APPROVED" %}
+                                <form class="inline-form" method="post"
+                                      action="{% url 'follow-delete' author.local_id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="link-button">Unfollow</button>
+                                </form>
+                            {% elif author.follow_status == "PENDING" %}
+                                <span class="muted">Request sent</span>
+                            {% elif author.local_id %}
+                                <form class="inline-form" method="post"
+                                      action="{% url 'follow-create' author.local_id %}">
+                                    {% csrf_token %}
+                                    <button type="submit">Follow</button>
+                                </form>
+                            {% else %}
+                                <form class="inline-form" method="post"
+                                      action="{% url 'follow-remote' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="remote_url" value="{{ author.fqid }}">
+                                    <button type="submit">Follow</button>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% elif not fetch_error %}
+        <p class="muted" style="margin-top:1rem;">
+            {% if q %}No authors match "{{ q }}".{% else %}No authors found.{% endif %}
+        </p>
+    {% endif %}
+
+    {% if user.is_authenticated %}
+        <p class="muted" style="margin-top:1.5rem; font-size:0.9rem;">
+            Know the exact API URL?
+            <a href="{% url 'follow-remote' %}">Follow by URL instead.</a>
+        </p>
+    {% endif %}
+</section>
+
+<style>
+.author-search-form {
+    margin-top: 0.25rem;
+}
+
+.search-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.search-input {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.node-select {
+    flex: 0 1 200px;
+    min-width: 0;
+}
+
+.author-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.author-search-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.author-search-item:last-child {
+    border-bottom: none;
+}
+
+.author-search-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+}
+
+.author-search-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.author-node-badge {
+    font-size: 0.78rem;
+}
+
+.avatar-sm {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.author-search-actions {
+    flex-shrink: 0;
+}
+</style>
 {% endblock %}
