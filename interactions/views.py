@@ -665,12 +665,13 @@ def _inbox_handle(request, author_serial, payload):
             return JsonResponse({"detail": "Invalid comment payload."}, status=400)
 
         published = parse_datetime(payload.get("published", "")) or timezone.now()
+        remote_author = get_or_create_remote_author(author_data)
 
         Comment.objects.update_or_create(
             id=str(comment_id),
             defaults={
                 "author_data": author_data,
-                "local_author": None,
+                "local_author": remote_author,
                 "comment": str(comment_text),
                 "contentType": str(content_type),
                 "entry_fqid": str(entry_fqid).rstrip("/"),
