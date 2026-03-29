@@ -345,6 +345,32 @@ class InteractionApiTests(TestCase):
         entry.refresh_from_db()
         self.assertTrue(entry.is_deleted)
 
+    def test_inbox_accepts_type_post_as_entry(self):
+        """Remote nodes sometimes use type \"post\" instead of \"entry\"."""
+        inbox_url = f"/api/authors/{self.author.id}/inbox"
+        ra = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+        ee = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+        stored_fqid = f"http://node-b.example.com/api/authors/{ra}/entries/{ee}"
+        author_fqid = f"http://node-b.example.com/api/authors/{ra}"
+        push_payload = {
+            "type": "post",
+            "id": stored_fqid,
+            "author": self._remote_author_snapshot(author_fqid),
+            "title": "Posted as post",
+            "content": "body",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "published": "2020-01-01T00:00:00Z",
+        }
+        r = self.client.post(
+            inbox_url,
+            data=push_payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("node", "StrongPass123!"),
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(Entry.objects.filter(fqid=stored_fqid).exists())
+
     def test_inbox_rejects_invalid_node_credentials(self):
         inbox_url = f"/api/authors/{self.author.id}/inbox"
         payload = {

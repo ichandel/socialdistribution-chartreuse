@@ -585,11 +585,19 @@ def _normalize_inbox_payload(payload):
     Applies ``normalize_remote_author`` to every embedded author dict and
     normalizes common field-name aliases so type handlers receive a canonical
     shape regardless of what the remote node actually sent.
+
+    Also maps top-level ``type: "post"`` to ``"entry"`` (some nodes use
+    ``post`` for the same object).
     """
     from authors.models import normalize_remote_author
 
     if not isinstance(payload, dict):
         return payload
+
+    # Some nodes send type "post" instead of "entry" for inbox pushes.
+    top_type = (payload.get("type") or "").strip().lower()
+    if top_type == "post":
+        payload["type"] = "entry"
 
     # Normalize nested author dicts (actor, object, author).
     for key in ("author", "actor", "object"):
@@ -612,10 +620,6 @@ def _inbox_handle(request, author_serial, payload):
     payload_type = (payload.get("type") or "").strip().lower()
     if not payload_type:
         return JsonResponse({"detail": "Field 'type' is required."}, status=400)
-
-    # Accept "post" as an alias for "entry" (common cross-team deviation).
-    if payload_type == "post":
-        payload_type = "entry"
 
     if payload_type == "comment":
         author_data = payload.get("author")
