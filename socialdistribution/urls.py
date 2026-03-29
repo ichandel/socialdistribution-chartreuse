@@ -18,10 +18,12 @@ from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import include, path
+from django.views.generic import RedirectView
 from authors.views import register
 from entries.views import stream_page
 
 urlpatterns = [
+    path("", RedirectView.as_view(pattern_name="login", permanent=False)),
     path('admin/', admin.site.urls),
     path("accounts/register/", register, name="register"),
     path("accounts/", include("django.contrib.auth.urls")),

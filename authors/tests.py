@@ -57,6 +57,12 @@ class HealthcheckTests(TestCase):
 class SingleServerArchitectureTests(TestCase):
     """US-64: one Django server serves UI + API + static."""
 
+    def test_bare_root_redirects_to_login(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, reverse("login"))
+
     def test_ui_and_api_share_same_host(self):
         api_response = self.client.get(reverse("healthcheck"))
         login_response = self.client.get(reverse("login"))
