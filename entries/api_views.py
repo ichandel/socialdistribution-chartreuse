@@ -47,15 +47,16 @@ def _entry_payload(request, entry):
     likes_qs = Like.objects.filter(object_fqid=entry_fqid).order_by("-published")
     comments_size = 5
     likes_size = 50
+    # Reference §4.1: type, title, id, web, description, contentType, content, author, comments, likes, published, visibility
     return {
         "type": "entry",
+        "title": entry.title,
         "id": entry_fqid,
         "web": entry_web,
-        "author": _author_payload(request, entry.author),
-        "title": entry.title,
         "description": entry.title,
         "contentType": entry.content_type,
         "content": entry.content,
+        "author": _author_payload(request, entry.author),
         "comments": {
             "type": "comments",
             "web": entry_web,

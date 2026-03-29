@@ -7,6 +7,7 @@ from follows.models import FollowRequest
 
 from authors.models import Author
 from entries.models import Entry
+from interactions.serialization import canonical_author_dict
 
 from .http import post_to_inbox
 from .models import RemoteNode
@@ -97,6 +98,7 @@ def _build_author_data(author):
         author_host = author.host
         author_web = author.page or _derive_web_from_id(author.fqid)
         profile_image = ""
+    # Reference §2 author key order.
     return {
         "type": "author",
         "id": author_id,
@@ -128,14 +130,16 @@ def _build_entry_payload(entry, override_visibility=None):
         content = base64.b64encode(entry.image_data).decode("ascii")
         content_type = f"{entry.content_type};base64"
 
+    # Reference §4.1 key order (matches entries.api_views._entry_payload).
     return {
         "type": "entry",
+        "title": entry.title,
         "id": entry_fqid,
         "web": entry_web,
-        "title": entry.title,
         "description": entry.title,
         "contentType": content_type,
         "content": content,
+        "author": author_data,
         "comments": {
             "type": "comments",
             "web": entry_web,
@@ -154,9 +158,8 @@ def _build_entry_payload(entry, override_visibility=None):
             "count": likes_qs.count(),
             "src": [_like_payload(l, entry_fqid) for l in likes_qs[:likes_size]],
         },
-        "visibility": override_visibility or entry.visibility,
         "published": entry.published_at.isoformat(),
-        "author": author_data,
+        "visibility": override_visibility or entry.visibility,
     }
 
 
@@ -255,26 +258,34 @@ def _author_json_with_type(author_data):
 
 
 def _comment_payload(comment_obj):
+    from interactions.models import Like
+
     entry_fqid = str(comment_obj.entry_fqid).rstrip("/")
     entry_web = entry_fqid.replace("/api/", "/", 1)
     cid = str(comment_obj.id).rstrip("/")
+    clikes = Like.objects.filter(object_fqid=cid).order_by("-published")
+    clikes_size = 50
+    likes_id = f"{cid}/likes"
+    likes_web = f"{cid.replace('/api/', '/', 1)}/likes"
+    author_out = canonical_author_dict(_author_json_with_type(comment_obj.author_data))
+    # Reference §4.1 nested comment: type, author, comment, contentType, published, id, entry, web, likes
     return {
         "type": "comment",
-        "id": comment_obj.id,
-        "author": _author_json_with_type(comment_obj.author_data),
+        "author": author_out,
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
         "published": comment_obj.published.isoformat(),
+        "id": comment_obj.id,
         "entry": entry_fqid,
         "web": entry_web,
         "likes": {
             "type": "likes",
-            "id": f"{cid}/likes",
-            "web": f"{cid.replace('/api/', '/', 1)}/likes",
+            "id": likes_id,
+            "web": likes_web,
             "page_number": 1,
-            "size": 50,
-            "count": 0,
-            "src": [],
+            "size": clikes_size,
+            "count": clikes.count(),
+            "src": [_like_payload(l, cid) for l in clikes[:clikes_size]],
         },
     }
 
@@ -324,11 +335,12 @@ def fan_out_comment(comment_obj):
 
 
 def _like_payload(like_obj, object_fqid):
+    # Reference §6.1: type, author, published, id, object
     return {
         "type": "like",
-        "id": like_obj.id,
-        "author": _author_json_with_type(like_obj.author_data),
+        "author": canonical_author_dict(_author_json_with_type(like_obj.author_data)),
         "published": like_obj.published.isoformat(),
+        "id": like_obj.id,
         "object": object_fqid,
     }
 
@@ -336,9 +348,9 @@ def _like_payload(like_obj, object_fqid):
 def _unlike_payload(like_obj, object_fqid):
     return {
         "type": "unlike",
-        "id": like_obj.id,
-        "author": _author_json_with_type(like_obj.author_data),
+        "author": canonical_author_dict(_author_json_with_type(like_obj.author_data)),
         "published": like_obj.published.isoformat(),
+        "id": like_obj.id,
         "object": object_fqid,
     }
 

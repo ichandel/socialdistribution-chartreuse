@@ -18,6 +18,7 @@ from follows.models import FollowRequest, are_friends
 from nodes.services import authenticate_remote_node
 
 from .models import Comment, Like
+from .serialization import canonical_author_dict
 
 
 def _soft_delete_entries_matching_remote_fqid(entry_id_raw):
@@ -181,6 +182,7 @@ def _author_payload(request, author):
         author_id = author.fqid
         author_host = author.host
         author_web = author.page or _derive_web_from_id(author.fqid)
+    # Reference §2 author object key order.
     return {
         "type": "author",
         "id": author_id,
@@ -231,34 +233,45 @@ def _basic_auth_user(request):
 
 
 def _serialize_comment(comment_obj):
+    """Reference §4.1 (nested comment) and §5.2: field order and nested likes collection."""
+    from .models import Like
+
     entry_fqid = comment_obj.entry_fqid.rstrip("/")
     web = entry_fqid.replace("/api/", "/", 1)
     cid = str(comment_obj.id).rstrip("/")
+    clikes = Like.objects.filter(object_fqid=cid).order_by("-published")
+    clikes_size = 50
+    likes_id = f"{cid}/likes"
+    likes_web = f"{cid.replace('/api/', '/', 1)}/likes"
+    # §4.1/§5.2/§6.3 nested comment likes: type, id, web, page_number, size, count, src
+    likes_collection = {
+        "type": "likes",
+        "id": likes_id,
+        "web": likes_web,
+        "page_number": 1,
+        "size": clikes_size,
+        "count": clikes.count(),
+        "src": [_serialize_like(l) for l in clikes[:clikes_size]],
+    }
+    # §4.1 nested: type, author, comment, contentType, published, id, entry, web, likes
     return {
         "type": "comment",
-        "author": _ensure_author_type(comment_obj.author_data),
+        "author": canonical_author_dict(_ensure_author_type(comment_obj.author_data)),
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
         "published": comment_obj.published.isoformat(),
         "id": comment_obj.id,
         "entry": entry_fqid,
         "web": web,
-        "likes": {
-            "type": "likes",
-            "id": f"{cid}/likes",
-            "web": f"{cid.replace('/api/', '/', 1)}/likes",
-            "page_number": 1,
-            "size": 50,
-            "count": 0,
-            "src": [],
-        },
+        "likes": likes_collection,
     }
 
 
 def _serialize_like(like_obj):
+    """Reference §6.1: type, author, published, id, object."""
     return {
         "type": "like",
-        "author": _ensure_author_type(like_obj.author_data),
+        "author": canonical_author_dict(_ensure_author_type(like_obj.author_data)),
         "published": like_obj.published.isoformat(),
         "id": like_obj.id,
         "object": like_obj.object_fqid.rstrip("/"),
@@ -301,10 +314,11 @@ def entry_comments(request, author_serial, entry_serial):
 
     count = queryset.count()
     page = _slice_page(queryset, page_number, size)
+    # Reference §5.2: type, web, id, page_number, size, count, src
     response = {
         "type": "comments",
-        "id": f"{entry_fqid}/comments",
         "web": _entry_web_for_path(request, author_serial, entry_serial),
+        "id": f"{entry_fqid}/comments",
         "page_number": page_number,
         "size": size,
         "count": count,
@@ -359,8 +373,8 @@ def commented_collection(request, author_serial):
         page = _slice_page(queryset, page_number, size)
         response = {
             "type": "comments",
-            "id": f"{_api_base(request)}authors/{author_serial}/commented",
             "web": f"{_web_base(request)}/authors/{author_serial}",
+            "id": f"{_api_base(request)}authors/{author_serial}/commented",
             "page_number": page_number,
             "size": size,
             "count": count,
@@ -406,13 +420,16 @@ def comment_likes(request, author_serial, entry_serial, comment_serial):
     queryset = Like.objects.filter(object_fqid=comment_fqid).order_by("-published")
     count = queryset.count()
     page = _slice_page(queryset, page_number, size)
+    # Reference §6.3 (comment likes): type, id, web, page_number, size, count, src
+    likes_api_id = (
+        f"{_api_base(request)}authors/{author_serial}/entries/"
+        f"{entry_serial}/comments/{comment_serial}/likes"
+    )
+    likes_web = f"{_web_base(request)}/authors/{author_serial}/entries/{entry_serial}/comments/{comment_serial}/likes"
     response = {
         "type": "likes",
-        "id": (
-            f"{_api_base(request)}authors/{author_serial}/entries/"
-            f"{entry_serial}/comments/{comment_serial}/likes"
-        ),
-        "web": _entry_web_for_path(request, author_serial, entry_serial),
+        "id": likes_api_id,
+        "web": likes_web,
         "page_number": page_number,
         "size": size,
         "count": count,
@@ -438,10 +455,12 @@ def entry_likes(request, author_serial, entry_serial):
         queryset = Like.objects.filter(object_fqid=entry_object_fqid).order_by("-published")
         count = queryset.count()
         page = _slice_page(queryset, page_number, size)
+        # Reference §4.1 entry likes collection: type, web, id, page_number, size, count, src
+        entry_web = _entry_web_for_path(request, author_serial, entry_serial)
         response = {
             "type": "likes",
+            "web": entry_web,
             "id": f"{entry_object_fqid}/likes",
-            "web": _entry_web_for_path(request, author_serial, entry_serial),
             "page_number": page_number,
             "size": size,
             "count": count,
