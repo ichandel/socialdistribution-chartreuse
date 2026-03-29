@@ -107,6 +107,8 @@ def _build_entry_payload(entry, override_visibility=None):
     author = entry.author
     author_data = _build_author_data(author)
     entry_fqid = f"{author_data['id'].rstrip('/')}/entries/{entry.id}"
+    # Assignment / reference: `web` is the human-facing HTML page for the entry.
+    entry_web = entry_fqid.replace("/api/", "/", 1)
     content = entry.content
     content_type = entry.content_type
 
@@ -118,6 +120,7 @@ def _build_entry_payload(entry, override_visibility=None):
     return {
         "type": "entry",
         "id": entry_fqid,
+        "web": entry_web,
         "title": entry.title,
         "description": entry.title,
         "contentType": content_type,
@@ -213,14 +216,28 @@ def fan_out_unfollow(actor, remote_object):
     post_to_inbox(node, remote_object.fqid, payload)
 
 
+def _author_json_with_type(author_data):
+    """Ensure author snapshot includes type per assignment examples."""
+    if not isinstance(author_data, dict):
+        return author_data
+    out = dict(author_data)
+    out.setdefault("type", "author")
+    return out
+
+
 def _comment_payload(comment_obj):
+    entry_fqid = str(comment_obj.entry_fqid).rstrip("/")
+    # Reference: comment `web` points at the entry page (HTML).
+    entry_web = entry_fqid.replace("/api/", "/", 1)
     return {
         "type": "comment",
         "id": comment_obj.id,
-        "author": comment_obj.author_data,
+        "author": _author_json_with_type(comment_obj.author_data),
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
-        "entry": str(comment_obj.entry_fqid).rstrip("/"),
+        "published": comment_obj.published.isoformat(),
+        "entry": entry_fqid,
+        "web": entry_web,
     }
 
 
@@ -272,7 +289,8 @@ def _like_payload(like_obj, object_fqid):
     return {
         "type": "like",
         "id": like_obj.id,
-        "author": like_obj.author_data,
+        "author": _author_json_with_type(like_obj.author_data),
+        "published": like_obj.published.isoformat(),
         "object": object_fqid,
     }
 
@@ -281,7 +299,8 @@ def _unlike_payload(like_obj, object_fqid):
     return {
         "type": "unlike",
         "id": like_obj.id,
-        "author": like_obj.author_data,
+        "author": _author_json_with_type(like_obj.author_data),
+        "published": like_obj.published.isoformat(),
         "object": object_fqid,
     }
 

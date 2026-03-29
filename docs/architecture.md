@@ -397,6 +397,8 @@ w26-socialdistribution-project-chartreuse/
 
 ### 7.1 Outbound Communication (`nodes/outbound.py`)
 
+Payload shapes align with the project API examples (`type`, full-URL `id`s, nested `author` objects with `type: "author"`, ISO 8601 `published` where applicable, and `web` on entries). Entry fan-out includes `web` (HTML page URL) alongside `id`, `title`, `description`, `contentType`, `content`, `visibility`, `published`, and `author`.
+
 When a local author creates, edits, or deletes an entry, the system "fans out" the change to all eligible remote followers:
 
 1. **`fan_out_entry(entry)`**: Called after entry create/edit.
@@ -425,8 +427,8 @@ The `POST /api/authors/<uuid>/inbox` endpoint accepts payloads of different type
 
 | Type | Action |
 |------|--------|
-| `comment` / `Comment` | Upserts a `Comment` row with `local_author=None` |
-| `like` / `Like` | Upserts a `Like` row with `local_author=None`. Before insert, deletes any existing inbox-received likes with the same `author.id` and `object` (dedupes re-likes after unlike / new like id) |
+| `comment` / `Comment` | Upserts a `Comment` row with `local_author=None`. Uses `published` from the payload when present |
+| `like` / `Like` | Upserts a `Like` row with `local_author=None`. Uses `published` from the payload when present. Before insert, deletes any existing inbox-received likes with the same `author.id` and `object` (dedupes re-likes after unlike / new like id) |
 | `unlike` / `Unlike` | Deletes the `Like` row with the given `id` (node-to-node removal) |
 | `entry` / `Entry` | Upserts an `Entry` row linked to a remote proxy author; handles `visibility=DELETED` as soft-delete; decodes base64 images |
 | `follow` / `Follow` | Creates/resets a `FollowRequest` with `status=PENDING` from the remote actor to the local author |

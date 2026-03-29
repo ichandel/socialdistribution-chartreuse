@@ -1,8 +1,10 @@
 import json
+import re
 import uuid
 from base64 import b64decode
 from binascii import Error as BinasciiError
 
+from django.db.models import Q
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -16,6 +18,44 @@ from follows.models import FollowRequest, are_friends
 from nodes.services import authenticate_remote_node
 
 from .models import Comment, Like
+
+
+def _soft_delete_entries_matching_remote_fqid(entry_id_raw):
+    """Apply soft-delete to inbox-stored copies when the origin sends visibility=DELETED.
+
+    The spec requires re-sending deletes to prior recipients; matching must tolerate
+    minor FQID differences (trailing slash, http vs https) between the original push
+    and the delete notification.
+    """
+    primary = str(entry_id_raw).strip().rstrip("/")
+    candidates = {primary, primary + "/"}
+
+    def _flip_scheme(url):
+        if url.startswith("https://"):
+            return "http://" + url[8:]
+        if url.startswith("http://"):
+            return "https://" + url[7:]
+        return None
+
+    alt = _flip_scheme(primary)
+    if alt:
+        candidates.add(alt.rstrip("/"))
+        candidates.add(alt.rstrip("/") + "/")
+
+    updated = 0
+    for fq in candidates:
+        updated += Entry.objects.filter(fqid=fq).update(is_deleted=True)
+    if updated:
+        return updated
+
+    m = re.search(r"/api/authors/([^/]+)/entries/([^/]+)/?$", primary)
+    if m:
+        author_s, entry_tail = m.group(1), m.group(2)
+        suffix = f"/authors/{author_s}/entries/{entry_tail}"
+        updated = Entry.objects.filter(
+            Q(fqid__endswith=suffix) | Q(fqid__endswith=suffix + "/")
+        ).update(is_deleted=True)
+    return updated
 
 
 def _resolve_entry(author_serial, entry_serial):
@@ -152,6 +192,15 @@ def _author_payload(request, author):
     }
 
 
+def _ensure_author_type(author_data):
+    """Assignment examples include type: author on nested author objects."""
+    if not isinstance(author_data, dict):
+        return author_data
+    out = dict(author_data)
+    out.setdefault("type", "author")
+    return out
+
+
 def _parse_json_body(request):
     if not request.body:
         return {}
@@ -184,9 +233,10 @@ def _basic_auth_user(request):
 def _serialize_comment(comment_obj):
     entry_fqid = comment_obj.entry_fqid.rstrip("/")
     web = entry_fqid.replace("/api/", "/", 1)
+    cid = str(comment_obj.id).rstrip("/")
     return {
         "type": "comment",
-        "author": comment_obj.author_data,
+        "author": _ensure_author_type(comment_obj.author_data),
         "comment": comment_obj.comment,
         "contentType": comment_obj.contentType,
         "published": comment_obj.published.isoformat(),
@@ -195,6 +245,10 @@ def _serialize_comment(comment_obj):
         "web": web,
         "likes": {
             "type": "likes",
+            "id": f"{cid}/likes",
+            "web": f"{cid.replace('/api/', '/', 1)}/likes",
+            "page_number": 1,
+            "size": 50,
             "count": 0,
             "src": [],
         },
@@ -204,7 +258,7 @@ def _serialize_comment(comment_obj):
 def _serialize_like(like_obj):
     return {
         "type": "like",
-        "author": like_obj.author_data,
+        "author": _ensure_author_type(like_obj.author_data),
         "published": like_obj.published.isoformat(),
         "id": like_obj.id,
         "object": like_obj.object_fqid.rstrip("/"),
@@ -512,6 +566,8 @@ def inbox(request, author_serial):
         if not isinstance(author_data, dict) or not comment_id or not comment_text or not entry_fqid:
             return JsonResponse({"detail": "Invalid comment payload."}, status=400)
 
+        published = parse_datetime(payload.get("published", "")) or timezone.now()
+
         Comment.objects.update_or_create(
             id=str(comment_id),
             defaults={
@@ -520,6 +576,7 @@ def inbox(request, author_serial):
                 "comment": str(comment_text),
                 "contentType": str(content_type),
                 "entry_fqid": str(entry_fqid).rstrip("/"),
+                "published": published,
             },
         )
         return JsonResponse({"status": "ok"}, status=200)
@@ -539,12 +596,15 @@ def inbox(request, author_serial):
                 object_fqid=clean_fqid,
             ).exclude(id=str(like_id)).delete()
 
+        published = parse_datetime(payload.get("published", "")) or timezone.now()
+
         Like.objects.update_or_create(
             id=str(like_id),
             defaults={
                 "author_data": author_data,
                 "local_author": None,
                 "object_fqid": clean_fqid,
+                "published": published,
             },
         )
         return JsonResponse({"status": "ok"}, status=200)
@@ -572,7 +632,7 @@ def inbox(request, author_serial):
 
         # A delete notification arrives as visibility=DELETED
         if visibility == "DELETED":
-            Entry.objects.filter(fqid=entry_fqid).update(is_deleted=True)
+            _soft_delete_entries_matching_remote_fqid(entry_fqid)
             return JsonResponse({"status": "ok"}, status=200)
 
         content_type = payload.get("contentType", "text/plain")
