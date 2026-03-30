@@ -150,12 +150,22 @@
                 return match ? match[1] : "";
             }
 
+            function extractEntrySerialFromFqid(fqid) {
+                const match = String(fqid || "").match(/\/(?:entries|posts)\/([^/?#]+)/);
+                return match ? match[1] : "";
+            }
+
             function extractEntryInfo(fqid) {
-                const match = fqid.match(/\/api\/authors\/([^/]+)\/entries\/([^/]+)/);
-                if (!match) {
-                    return { entryAuthorId: "", entryId: "" };
+                const match = String(fqid || "").match(/\/api\/authors\/([^/]+)\/(?:entries|posts)\/([^/?#]+)/);
+                if (match) {
+                    return { entryAuthorId: match[1], entryId: match[2] };
                 }
-                return { entryAuthorId: match[1], entryId: match[2] };
+                const fallbackAuthorId = extractAuthorId(entryAuthorFqid);
+                const fallbackEntryId = extractEntrySerialFromFqid(fqid);
+                if (fallbackAuthorId && fallbackEntryId) {
+                    return { entryAuthorId: fallbackAuthorId, entryId: fallbackEntryId };
+                }
+                return { entryAuthorId: "", entryId: "" };
             }
 
             function normalizeFqid(value) {
@@ -183,8 +193,7 @@
             }
 
             function extractEntrySerial(entryFqidValue) {
-                const serialRaw = String(entryFqidValue || "").split("/entries/")[1] || "";
-                return serialRaw.split("/")[0];
+                return extractEntrySerialFromFqid(entryFqidValue);
             }
 
             function setCommentLikeButtonText(button, liked, count) {
