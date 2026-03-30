@@ -212,6 +212,35 @@ def fan_out_entry(entry):
             post_to_inbox(node, recipient.fqid, payload)
 
 
+def fan_out_entry_update(entry):
+    """Push an updated entry to ALL remote followers regardless of visibility.
+
+    Unlike ``fan_out_entry``, which filters recipients by the new visibility
+    (and silently drops the push when a PUBLIC→FRIENDS change produces no
+    mutual-friend recipients), this function always notifies every approved
+    remote follower.  The receiving node stores the new ``visibility`` value
+    from the payload, so users who are no longer eligible see the updated
+    restriction automatically.  Nodes that are now eligible friends receive
+    the full content.
+    """
+    author = entry.author
+    remote_qs = FollowRequest.objects.filter(
+        object=author,
+        status=FollowRequest.STATUS_APPROVED,
+        actor__user__isnull=True,
+    ).select_related("actor")
+
+    recipients = [fr.actor for fr in remote_qs]
+    if not recipients:
+        return
+
+    payload = _build_entry_payload(entry)
+    for recipient in recipients:
+        node = _node_for_author(recipient)
+        if node:
+            post_to_inbox(node, recipient.fqid, payload)
+
+
 def fan_out_delete(entry):
     """Notify remote followers that an entry has been deleted."""
     recipients = _remote_recipients(entry)

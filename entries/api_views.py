@@ -240,8 +240,8 @@ def author_entry_detail(request, author_id, entry_serial):
         if data["content_type"] not in {"image/png", "image/jpeg"}:
             entry.clear_image()
         entry.save()
-        from nodes.outbound import fan_out_entry
-        fan_out_entry(entry)
+        from nodes.outbound import fan_out_entry_update
+        fan_out_entry_update(entry)
         return JsonResponse(_entry_payload(request, entry))
 
     if request.method == "DELETE":

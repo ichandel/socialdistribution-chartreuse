@@ -125,8 +125,8 @@ def entry_edit(request, entry_id):
                 updated.set_image_from_upload(uploaded_image)
             updated.author = author
             updated.save()
-            from nodes.outbound import fan_out_entry
-            fan_out_entry(updated)
+            from nodes.outbound import fan_out_entry_update
+            fan_out_entry_update(updated)
             return redirect("entry-list")
     else:
         form = EntryForm(instance=entry)
