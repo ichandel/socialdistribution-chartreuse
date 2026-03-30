@@ -21,30 +21,6 @@ from .models import Comment, Like
 from .serialization import canonical_author_dict
 
 
-def _normalize_posts_url(url):
-    """Rewrite a FQID that uses /posts/ to use /entries/ instead.
-
-    Some nodes (non-spec-compliant) use the path segment ``posts`` where the
-    spec calls for ``entries``.  Converting at the boundary keeps everything
-    stored and resolved under a single canonical form.
-
-    Examples:
-      http://node/api/authors/x/posts/y  →  http://node/api/authors/x/entries/y
-      http://node/api/authors/x/posts/y/comments  →  unchanged (only rewrites
-        the post segment itself, not sub-resources that happen to follow)
-
-    Only rewrites when the URL actually matches the pattern; returns the
-    original value untouched for anything else.
-    """
-    if not url:
-        return url
-    return re.sub(
-        r"(/api/authors/[^/]+)/posts/([^/?#]+)",
-        r"\1/entries/\2",
-        str(url),
-    )
-
-
 def _soft_delete_entries_matching_remote_fqid(entry_id_raw):
     """Apply soft-delete to inbox-stored copies when the origin sends visibility=DELETED.
 
@@ -100,13 +76,10 @@ def _resolve_entry(author_serial, entry_serial):
 
     author_suffix = f"/authors/{author_serial}"
     entry_suffix = f"/entries/{entry_serial}"
-    posts_suffix = f"/posts/{entry_serial}"
     return (
         Entry.objects.filter(
             author__fqid__endswith=author_suffix,
-        )
-        .filter(
-            Q(fqid__endswith=entry_suffix) | Q(fqid__endswith=posts_suffix)
+            fqid__endswith=entry_suffix,
         )
         .select_related("author")
         .first()
@@ -671,12 +644,6 @@ def _normalize_inbox_payload(payload):
     # Accept "source" as alias for "actor" (rare deviation).
     if "actor" not in payload and "source" in payload:
         payload["actor"] = payload["source"]
-
-    # Normalize /posts/ → /entries/ in every FQID field so downstream
-    # handlers always see the canonical form regardless of sender.
-    for key in ("id", "entry", "object"):
-        if isinstance(payload.get(key), str):
-            payload[key] = _normalize_posts_url(payload[key])
 
     return payload
 

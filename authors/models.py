@@ -164,12 +164,6 @@ def normalize_remote_author(author_data):
         if derived:
             d["web"] = derived
 
-    # Strip /api/ from the web URL — the spec requires web to be the HTML
-    # profile path (e.g. https://host/authors/uuid), not the API path.
-    # Some nodes incorrectly set web = id (which includes /api/authors/).
-    if "/api/authors/" in d.get("web", ""):
-        d["web"] = d["web"].replace("/api/authors/", "/authors/", 1)
-
     return d
 
 

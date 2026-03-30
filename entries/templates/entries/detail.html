@@ -151,8 +151,7 @@
             }
 
             function extractEntryInfo(fqid) {
-                // Accept both /entries/ (spec) and /posts/ (common deviation).
-                const match = fqid.match(/\/api\/authors\/([^/]+)\/(?:entries|posts)\/([^/]+)/);
+                const match = fqid.match(/\/api\/authors\/([^/]+)\/entries\/([^/]+)/);
                 if (!match) {
                     return { entryAuthorId: "", entryId: "" };
                 }
