@@ -76,10 +76,28 @@ def _resolve_entry(author_serial, entry_serial):
 
     author_suffix = f"/authors/{author_serial}"
     entry_suffix = f"/entries/{entry_serial}"
-    return (
+    posts_suffix = f"/posts/{entry_serial}"
+    resolved = (
         Entry.objects.filter(
             author__fqid__endswith=author_suffix,
-            fqid__endswith=entry_suffix,
+        )
+        .filter(
+            Q(fqid__endswith=entry_suffix)
+            | Q(fqid__endswith=entry_suffix + "/")
+            | Q(fqid__endswith=posts_suffix)
+            | Q(fqid__endswith=posts_suffix + "/")
+        )
+        .select_related("author")
+        .first()
+    )
+    if resolved is not None:
+        return resolved
+
+    return (
+        Entry.objects.filter(author__fqid__endswith=author_suffix)
+        .filter(
+            Q(fqid__contains=entry_suffix)
+            | Q(fqid__contains=posts_suffix)
         )
         .select_related("author")
         .first()
