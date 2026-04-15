@@ -73,37 +73,7 @@ The authors claiming copyright, if they wish to be known, can list their names h
 
 ## AI Assistance Disclosure
 
-I, Mohammed Al Robiay, used cursor as a development aid for brainstorming, debugging, and drafting code/templates/tests.
-
-AI-assisted areas included:
-- `authors/`
-- `entries/`
-- shared templates and docs (`templates/`, `docs/`)
-
-All AI-suggested code was reviewed and edited before submission.
-
-I, Ayub Ali, used Cursor and Claude Sonnet 4.6 as development aids for brainstorming, drafting code/templates test and debugging.
-
-AI-assisted areas included:
-
-- `interactions/`
-- `entries/templates/entries/detail.html`
--  shared docs (`templates/`, `docs/`)
-
-All AI-suggested code was reviewed, manually tested in the browser, and edited before submission.
-
-I, Ishaan Chandel, used ChatGPT as a development aid for brainstorming, drafting code/templates/tests and debugging.
-
-AI-assisted areas included:
-
-- `entries/`
-- `authors/`
-- `interactions/`
-- `socialdistribution/views.py`
-- shared templates and docs (`templates/`, `docs/`)
-
 All AI-suggested code was reviewed, manually tested, and edited before submission.
-
 
 Members who used AI tools such as Cursor, ChatGPT, Claude, etc.:
 - Mohammed Al Robiay
